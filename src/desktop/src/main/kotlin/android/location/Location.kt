@@ -16,11 +16,6 @@ class Location(private val provider: String) {
     var isFromMockProvider: Boolean = false
 
     fun getProvider(): String = provider
-    fun getLatitude(): Double = latitude
-    fun getLongitude(): Double = longitude
-    fun getAltitude(): Double = altitude
-    fun getAccuracy(): Float = accuracy
-    fun getTime(): Long = time
     fun hasAccuracy(): Boolean = accuracy > 0
     fun distanceTo(dest: Location): Float {
         val results = FloatArray(1)

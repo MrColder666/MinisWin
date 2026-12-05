@@ -140,13 +140,8 @@ class Voice(
     private val latency: Int = LATENCY_NORMAL,
     val features: Set<String> = emptySet(),
 ) {
-    fun getName(): String = name
-    fun getLocale(): Locale = locale
     val qualityValue: Int get() = quality
-    fun getQuality(): Int = quality
-    fun getLatency(): Int = latency
     val isNetworkConnectionRequired: Boolean get() = false
-    fun getFeatures(): Set<String> = features
     override fun toString(): String = "Voice($name, $locale)"
 
     companion object {

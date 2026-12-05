@@ -76,12 +76,10 @@ open class View(val context: Context) {
         get() = idValue
         set(value) { idValue = value }
 
-    open fun getVisibility(): Int = visibilityValue
     open fun setVisibility(visibility: Int) { visibilityValue = visibility }
     open fun isShown(): Boolean = visibilityValue == VISIBLE
 
     open fun setBackgroundColor(color: Int) { backgroundValue = color }
-    open fun getBackgroundColor(): Int = backgroundValue
     open fun setBackgroundResource(resId: Int) {}
     open fun setBackground(background: android.graphics.drawable.Drawable?) {}
     open fun setPadding(left: Int, top: Int, right: Int, bottom: Int) {}
@@ -90,7 +88,6 @@ open class View(val context: Context) {
         contentDescriptionValue = contentDescription
     }
 
-    open fun getContentDescription(): CharSequence? = contentDescriptionValue
     open fun setTag(tag: Any?) { tagValue = tag }
     // Android's Java accessors read as properties from Kotlin (`view.tag = x`); a
     // Kotlin getTag()/setTag() pair is not synthesised into one, so they are declared
@@ -129,12 +126,8 @@ open class View(val context: Context) {
      */
     val width: Int get() = widthPx
     val height: Int get() = heightPx
-    open fun getMeasuredWidth(): Int = widthPx
-    open fun getMeasuredHeight(): Int = heightPx
     open fun getLeft(): Int = 0
     open fun getTop(): Int = 0
-    open fun getRight(): Int = widthPx
-    open fun getBottom(): Int = heightPx
 
     open fun layout(left: Int, top: Int, right: Int, bottom: Int) {
         widthPx = right - left
@@ -180,7 +173,6 @@ open class View(val context: Context) {
     open fun dispatchTouchEvent(event: MotionEvent): Boolean = onTouchListener?.onTouch(this, event) ?: false
 
     open fun setEnabled(enabled: Boolean) { enabledValue = enabled }
-    open fun isEnabled(): Boolean = enabledValue
     open fun setClickable(clickable: Boolean) { clickableValue = clickable }
     open fun setPressed(pressed: Boolean) {}
     var isClickable: Boolean
@@ -197,19 +189,15 @@ open class View(val context: Context) {
     open fun isFocused(): Boolean = false
     open fun bringToFront() {}
     open fun setSelected(selected: Boolean) { selectedValue = selected }
-    open fun isSelected(): Boolean = selectedValue
     open fun setActivated(activated: Boolean) { selectedValue = activated }
     open var alpha: Float
         get() = alphaValue
         set(value) { alphaValue = value }
     open fun setTranslationX(translationX: Float) { translationXValue = translationX }
-    open fun getTranslationX(): Float = translationXValue
     open fun setTranslationY(translationY: Float) { translationYValue = translationY }
-    open fun getTranslationY(): Float = translationYValue
     open fun setScaleX(scaleX: Float) { scaleXValue = scaleX }
     open fun setScaleY(scaleY: Float) { scaleYValue = scaleY }
     open fun setRotation(rotation: Float) { rotationValue = rotation }
-    open fun getRotation(): Float = rotationValue
     open fun setLayerType(layerType: Int, paint: android.graphics.Paint?) {}
     open fun setWillNotDraw(willNotDraw: Boolean) {}
     open fun setOutlineProvider(provider: ViewOutlineProvider?) {}
@@ -235,7 +223,6 @@ open class View(val context: Context) {
     open fun setVerticalScrollBarEnabled(enabled: Boolean) {}
     open fun setHorizontalScrollBarEnabled(enabled: Boolean) {}
     open fun setLayoutDirection(layoutDirection: Int) {}
-    open fun getLayoutDirection(): Int = LAYOUT_DIRECTION_LTR
     open fun setTextDirection(direction: Int) {}
 
     fun requireContext(): Context = context
@@ -406,8 +393,6 @@ open class ViewGroup(context: Context) : View(context), android.view.ViewParent 
 
         open fun setMarginStart(start: Int) { marginStart = start }
         open fun setMarginEnd(end: Int) { marginEnd = end }
-        fun getMarginStart(): Int = marginStart
-        fun getMarginEnd(): Int = marginEnd
     }
 }
 

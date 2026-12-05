@@ -62,10 +62,8 @@ open class WebView(context: Context) : ViewGroup(context) {
 
     open fun setInitialScale(scaleInPercent: Int) { initialScale = scaleInPercent }
 
-    open fun getUrl(): String? = currentUrl
     open fun getTitle(): String? = null
     open fun getProgress(): Int = 100
-    open fun getOriginalUrl(): String? = currentUrl
 
     open fun evaluateJavascript(script: String?, resultCallback: ValueCallback<String>?) {
         resultCallback?.onReceiveValue("null")
@@ -204,12 +202,9 @@ open class WebSettings {
     open fun setSupportMultipleWindows(support: Boolean) { supportMultipleWindows = support }
     open fun supportMultipleWindows(): Boolean = supportMultipleWindows
     open fun setJavaScriptEnabled(enable: Boolean) { javaScriptEnabled = enable }
-    open fun getJavaScriptEnabled(): Boolean = javaScriptEnabled
     open fun setDomStorageEnabled(enable: Boolean) { domStorageEnabled = enable }
-    open fun getDomStorageEnabled(): Boolean = domStorageEnabled
     open fun setDatabaseEnabled(enable: Boolean) { databaseEnabled = enable }
     open fun setAllowFileAccess(allow: Boolean) { allowFileAccess = allow }
-    open fun getAllowFileAccess(): Boolean = allowFileAccess
     open fun setAllowContentAccess(allow: Boolean) { allowContentAccess = allow }
     open fun setLoadWithOverviewMode(overview: Boolean) { loadWithOverviewMode = overview }
     open fun setUseWideViewPort(use: Boolean) { useWideViewPort = use }
@@ -217,14 +212,11 @@ open class WebSettings {
     open fun setDisplayZoomControls(enabled: Boolean) { displayZoomControls = enabled }
     open fun setMediaPlaybackRequiresUserGesture(require: Boolean) { mediaPlaybackRequiresUserGesture = require }
     open fun setCacheMode(mode: Int) { cacheMode = mode }
-    open fun getCacheMode(): Int = cacheMode
     open fun setMixedContentMode(mode: Int) { mixedContentMode = mode }
     open fun setTextZoom(textZoom: Int) { this.textZoom = textZoom }
-    open fun getTextZoom(): Int = textZoom
     open fun setDefaultFontSize(size: Int) { defaultFontSize = size }
     open fun setDefaultTextEncodingName(encoding: String?) {}
     open fun setUserAgentString(userAgent: String?) { userAgentString = userAgent }
-    open fun getUserAgentString(): String? = userAgentString
     open fun setLayoutAlgorithm(algorithm: LayoutAlgorithm) {}
     open fun setLoadsImagesAutomatically(flag: Boolean) { loadsImagesAutomatically = flag }
     open fun setBlockNetworkImage(flag: Boolean) { blockNetworkImage = flag }
@@ -318,9 +310,6 @@ class WebResourceResponse(
     private val encoding: String? = null,
     private val data: java.io.InputStream? = null,
 ) {
-    fun getMimeType(): String? = mimeType
-    fun getEncoding(): String? = encoding
-    fun getData(): java.io.InputStream? = data
     fun getStatusCode(): Int = 200
     fun getReasonPhrase(): String = "OK"
     fun setStatusCode(code: Int) {}

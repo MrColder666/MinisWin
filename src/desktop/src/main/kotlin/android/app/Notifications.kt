@@ -164,17 +164,12 @@ class NotificationChannel(
     @set:JvmName("jvmSetBypassDnd")
     var bypassDnd: Boolean = false
 
-    fun getId(): String = id
-    fun getName(): CharSequence = name
-    fun getImportance(): Int = importance
 
     fun setDescription(description: String?) { this.description = description }
     fun setShowBadge(showBadge: Boolean) { this.showBadge = showBadge }
     fun enableVibration(vibrate: Boolean) { enableVibration = vibrate }
     fun enableLights(lights: Boolean) { enableLights = lights }
     fun setSound(sound: android.net.Uri?, audioAttributes: Any?) { this.sound = sound }
-    fun setVibrationPattern(pattern: LongArray?) { vibrationPattern = pattern }
-    fun setBypassDnd(bypass: Boolean) { bypassDnd = bypass }
     fun setGroup(group: String?) { this.group = group }
 
     override fun toString(): String = "NotificationChannel($id, $name, $importance)"
@@ -425,8 +420,6 @@ open class LocaleManager {
 
     private var appLocales: android.os.LocaleList = android.os.LocaleList.getEmptyLocaleList()
 
-    open fun getApplicationLocales(): android.os.LocaleList = appLocales
-    open fun setApplicationLocales(locales: android.os.LocaleList) { applicationLocales = locales }
 }
 
 /**
@@ -476,7 +469,6 @@ open class ActivityManager {
      * would be `getMemoryClass()` on the JVM — so the property is the only spelling.
      */
     open val memoryClass: Int get() = 512
-    open fun getLargeMemoryClass(): Int = largeMemoryClass
 
     open fun getRunningAppProcesses(): List<RunningAppProcessInfo> = emptyList()
 
@@ -526,7 +518,6 @@ class ApplicationExitInfo {
     val rss: Long get() = 0L
     val descriptionValue: String? get() = description
     val traceInputStream: java.io.InputStream? get() = null
-    fun getDescription(): String? = description
 
     companion object {
         const val REASON_UNKNOWN = 0

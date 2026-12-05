@@ -32,10 +32,6 @@ open class Display(private val awtDevice: java.awt.GraphicsDevice? = null) {
     fun getRealWidth(): Int = size().first
     fun getRealHeight(): Int = size().second
     fun getMaximumSizeDimension(): Int = maxOf(size().first, size().second)
-    fun getDisplayId(): Int = DEFAULT_DISPLAY
-    fun getRotation(): Int = rotationValue
-    fun getState(): Int = stateValue
-    fun getName(): String = nameValue
     fun isValid(): Boolean = true
     fun isHdr(): Boolean = false
 
@@ -195,7 +191,6 @@ open class Window {
         set(value) { navigationBarColorValue = value }
     open var navigationBarDividerColor: Int = 0
     open fun setSoftInputMode(mode: Int) { softInputModeValue = mode }
-    open fun getSoftInputMode(): Int = softInputModeValue
     open fun setBackgroundDrawable(drawable: android.graphics.drawable.Drawable?) {}
     open fun setDimAmount(amount: Float) {}
     open fun setLayout(width: Int, height: Int) {}
@@ -203,7 +198,6 @@ open class Window {
     open fun setDecorFitsSystemWindows(fits: Boolean) {}
     val decorView: View? get() = decorViewValue
 
-    open fun getDecorView(): View? = decorViewValue
     open fun peekDecorView(): View? = decorViewValue
     open fun setTitle(title: CharSequence?) {}
     open fun setStatusBarContrastEnforced(enforce: Boolean) {}
@@ -248,8 +242,6 @@ class InputDevice private constructor(private val id: Int) {
     private var productIdValue: Int = 0
 
     fun getId(): Int = id
-    fun getName(): String = nameValue
-    fun getSources(): Int = sourcesValue
 
     /** Upstream reads these as properties; the getters keep distinct JVM names. */
     @get:JvmName("inputDeviceSources")
@@ -260,12 +252,9 @@ class InputDevice private constructor(private val id: Int) {
 
     @get:JvmName("inputDeviceIsExternal")
     val isExternal: Boolean get() = externalValue
-    fun getKeyboardType(): Int = keyboardTypeValue
 
     @get:JvmName("inputDeviceKeyboardType")
     val keyboardType: Int get() = keyboardTypeValue
-    fun getVendorId(): Int = vendorIdValue
-    fun getProductId(): Int = productIdValue
     fun getControllerNumber(): Int = id
     fun getDescriptor(): String = "desktop-input-$id"
     fun hasMicrophone(): Boolean = false
@@ -426,7 +415,6 @@ open class GestureDetector(context: Context?, listener: OnGestureListener?) {
 
     private var longpressEnabled: Boolean = true
 
-    open fun isLongpressEnabled(): Boolean = longpressEnabled
 
     open fun onTouchEvent(event: MotionEvent): Boolean = false
 

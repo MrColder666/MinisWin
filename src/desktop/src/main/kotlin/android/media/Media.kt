@@ -201,7 +201,6 @@ open class MediaRecorder {
     open fun reset() { recording = false }
     open fun release() { recording = false }
     open fun getMaxAmplitude(): Int = 0
-    fun isRecording(): Boolean = recording
 
     /** Upstream writes `MediaRecorder.AudioSource.MIC`, so the groups are nested. */
     object AudioSource {
@@ -294,14 +293,10 @@ open class AudioRecord(
 
     /** `AudioRecord.getState()`, read as the property `recorder.state` upstream. */
     open val state: Int get() = STATE_INITIALIZED
-    open fun getSampleRate(): Int = sampleRateInHz
-    open fun getAudioFormat(): Int = audioFormat
     open fun getChannelCount(): Int =
         if (channelConfig == AudioFormat.CHANNEL_IN_STEREO) 2 else 1
 
-    open fun getChannelConfiguration(): Int = channelConfig
     open fun getBufferSizeInFrames(): Int = bufferSizeInBytes / 2
-    open fun getMinBufferSize_(): Int = bufferSizeInBytes
     open fun setNotificationMarkerPosition(markerInFrames: Int): Int = 0
 
     companion object {
@@ -358,8 +353,6 @@ open class AudioAttributes {
         fun build(): AudioAttributes = AudioAttributes()
     }
 
-    fun getUsage(): Int = USAGE_MEDIA
-    fun getContentType(): Int = CONTENT_TYPE_SPEECH
 
     companion object {
         const val USAGE_MEDIA = 1
@@ -391,8 +384,6 @@ class PlaybackParams {
 
     fun setSpeed(speed: Float): PlaybackParams = apply { this.speed = speed }
     fun setPitch(pitch: Float): PlaybackParams = apply { this.pitch = pitch }
-    fun getSpeed(): Float = speed
-    fun getPitch(): Float = pitch
 }
 
 open class AudioFocusRequest {

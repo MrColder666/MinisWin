@@ -44,11 +44,6 @@ class StatusBarNotification(
     val notification: Notification? = null,
     val postTime: Long = 0L,
 ) {
-    fun getPackageName(): String = packageName
-    fun getId(): Int = id
-    fun getTag(): String? = tag
-    fun getNotification(): Notification? = notification
-    fun getPostTime(): Long = postTime
     fun getKey(): String = "$packageName|$id|$tag|"
     fun isOngoing(): Boolean = false
     fun isClearable(): Boolean = true

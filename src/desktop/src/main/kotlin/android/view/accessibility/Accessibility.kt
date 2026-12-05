@@ -39,10 +39,6 @@ class AccessibilityNodeInfo {
     @set:JvmName("jvmSetIsVisibleToUser")
     var isVisibleToUser: Boolean = true
 
-    fun getText(): CharSequence? = text
-    fun getContentDescription(): CharSequence? = contentDescription
-    fun getPackageName(): CharSequence? = packageName
-    fun getClassName(): CharSequence? = className
     fun getViewIdResourceName(): String? = null
     fun isEditable(): Boolean = false
     fun isCheckable(): Boolean = false
@@ -93,8 +89,6 @@ open class AccessibilityManager {
 
     open var isTouchExplorationEnabled: Boolean = false
 
-    open fun isEnabled(): Boolean = isEnabled
-    open fun isTouchExplorationEnabled(): Boolean = isTouchExplorationEnabled
     open fun addAccessibilityStateChangeListener(listener: AccessibilityStateChangeListener?): Boolean = true
     open fun removeAccessibilityStateChangeListener(listener: AccessibilityStateChangeListener?) {}
     open fun addTouchExplorationStateChangeListener(listener: TouchExplorationStateChangeListener?): Boolean = true
@@ -131,10 +125,6 @@ class AccessibilityEvent {
     @set:JvmName("jvmSetIsEnabled")
     var isEnabled: Boolean = true
 
-    fun getEventType(): Int = eventType
-    fun getPackageName(): CharSequence? = packageName
-    fun getClassName(): CharSequence? = className
-    fun getContentDescription(): CharSequence? = contentDescription
     fun getText(): List<CharSequence> = text ?: emptyList()
     fun getSource(): AccessibilityNodeInfo? = null
     fun recycle() {}

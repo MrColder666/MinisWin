@@ -67,7 +67,6 @@ class Intent(var action: String? = null, var data: android.net.Uri? = null) {
         data = uri
         this.type = type
     }
-    fun getType(): String? = type
     fun addCategory(category: String?) = apply { categories += category ?: return@apply }
 
     /** Upstream wraps ACTION_SEND in a mailto: selector; kept as a plain field. */
@@ -85,10 +84,8 @@ class Intent(var action: String? = null, var data: android.net.Uri? = null) {
      */
     fun resolveActivity(pm: android.content.pm.PackageManager?): android.content.ComponentName? = null
 
-    fun getCategories(): Set<String>? = categories
     fun hasCategory(category: String?): Boolean = categories?.contains(category) == true
     fun setFlags(flags: Int) = apply { this.flags = flags }
-    fun getFlags(): Int = flags
     fun getAction(): String? = action
     fun setAction(action: String?) = apply { this.action = action }
     fun getData(): android.net.Uri? = data

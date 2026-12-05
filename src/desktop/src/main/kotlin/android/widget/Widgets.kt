@@ -28,7 +28,6 @@ open class TextView(context: Context) : View(context) {
         this.text = context.getString(resId)
     }
 
-    fun getText(): CharSequence = text
 
     fun setTextSize(size: Float) {
         textSize = size

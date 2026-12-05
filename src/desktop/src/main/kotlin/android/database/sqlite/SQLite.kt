@@ -270,7 +270,6 @@ abstract class SQLiteOpenHelper(
 
     open fun onOpen(db: SQLiteDatabase) {}
 
-    open fun getDatabaseName(): String? = name
 
     open val writableDatabase: SQLiteDatabase
         get() = getWritableDatabase()

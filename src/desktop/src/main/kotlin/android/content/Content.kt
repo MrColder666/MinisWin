@@ -251,7 +251,6 @@ class IntentFilter {
     fun getAction(index: Int): String = actions[index]
     fun countCategories(): Int = categories.size
     fun getCategory(index: Int): String = categories[index]
-    fun getPriority(): Int = priority
     fun setPriority(priority: Int) { this.priority = priority }
 
     fun hasAction(action: String?): Boolean = action != null && action in actions
@@ -294,8 +293,6 @@ class ComponentName : Comparable<ComponentName> {
 
     constructor(context: Context, className: Class<*>) : this(context.packageName, className.name)
 
-    fun getPackageName(): String = pkg
-    fun getClassName(): String = cls
     fun getShortClassName(): String = cls.removePrefix(pkg).removePrefix(".")
 
     fun flattenToString(): String = "$pkg/$cls"
