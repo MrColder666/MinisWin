@@ -54,6 +54,11 @@ class Intent(var action: String? = null, var data: android.net.Uri? = null) {
     fun getSerializableExtra(name: String): java.io.Serializable? = extras[name] as? java.io.Serializable
     fun getDataString(): String? = data?.toString()
     fun setType(type: String?) = apply { this.type = type }
+
+    fun setDataAndType(uri: android.net.Uri?, type: String?) = apply {
+        data = uri
+        this.type = type
+    }
     fun getType(): String? = type
     fun addCategory(category: String?) = apply { categories += category ?: return@apply }
     fun getCategories(): Set<String>? = categories

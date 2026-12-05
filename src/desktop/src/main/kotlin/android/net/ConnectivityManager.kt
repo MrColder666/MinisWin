@@ -36,7 +36,7 @@ open class ConnectivityManager {
         fun onCapabilitiesChanged(network: Network, caps: NetworkCapabilities) {}
     }
 
-    open fun getActiveNetwork(): Network = Network()
+    open val activeNetwork: Network get() = Network()
     open fun getActiveNetworkInfo(): NetworkInfo = NetworkInfo()
     open fun getNetworkCapabilities(network: Network): NetworkCapabilities = NetworkCapabilities()
     open fun registerDefaultNetworkCallback(callback: NetworkCallback) {}

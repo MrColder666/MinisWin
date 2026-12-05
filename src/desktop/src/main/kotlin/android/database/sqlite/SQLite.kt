@@ -273,6 +273,12 @@ abstract class SQLiteOpenHelper(
     open fun getDatabaseName(): String? = name
 
     @Synchronized
+    open val writableDatabase: SQLiteDatabase
+        get() = getWritableDatabase()
+
+    open val readableDatabase: SQLiteDatabase
+        get() = getReadableDatabase()
+
     open fun getWritableDatabase(): SQLiteDatabase {
         database?.let { if (it.isOpen) return it }
         val file = if (name == null) {

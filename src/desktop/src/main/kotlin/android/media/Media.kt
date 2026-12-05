@@ -19,6 +19,8 @@ import java.io.FileDescriptor
  */
 open class MediaPlayer {
 
+    open var audioSessionId: Int = 0
+
     interface OnPreparedListener {
         fun onPrepared(mp: MediaPlayer?)
     }
@@ -281,6 +283,9 @@ open class AudioRecord(
         read(audioData, offsetInBytes, sizeInBytes)
 
     open fun read(audioData: java.nio.ByteBuffer, sizeInBytes: Int): Int = 0
+
+    /** Desktop has no audio session concept; a fixed id keeps the mic-in-use probes happy. */
+    open val audioSessionId: Int get() = 0
 
     open fun getRecordingState(): Int = if (recording) RECORDSTATE_RECORDING else RECORDSTATE_STOPPED
 

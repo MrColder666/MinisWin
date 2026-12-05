@@ -225,6 +225,12 @@ open class AlertDialog protected constructor(private val context: Context) {
             apply { dialog.neutral = text to listener?.let { l -> { l(dialog, BUTTON_NEUTRAL) } } }
 
         fun setView(view: android.view.View?): Builder = this
+        fun setOnCancelListener(listener: Any?) = this
+
+        fun setOnShowListener(listener: Any?) = this
+
+        fun setOnDismissListener(listener: Any?) = this
+
         fun create(): AlertDialog = dialog
         fun show(): AlertDialog = dialog.also { it.show() }
     }
