@@ -116,6 +116,19 @@ object PRootKernel {
     }
 
     /**
+     * Mount roots for the `@`-mention index, so `@<mountName>/...` resolves in
+     * the composer. Only folders that resolved to a real host directory are
+     * listed — an unusable mount must not offer suggestions that cannot open.
+     */
+    fun mountEntriesForIndex(context: Context): List<com.openminis.app.data.FileMentionIndex.MountEntry> {
+        val store = mountedFoldersStore ?: return emptyList()
+        return store.entries.value.mapNotNull { entry ->
+            val host = entry.resolvedHostPath ?: return@mapNotNull null
+            com.openminis.app.data.FileMentionIndex.MountEntry(name = entry.name, root = File(host))
+        }
+    }
+
+    /**
      * Resolve a Linux path against the mount table, longest prefix first.
      *
      * Anything under `/var/minis/` that no mount covers resolves onto the app
