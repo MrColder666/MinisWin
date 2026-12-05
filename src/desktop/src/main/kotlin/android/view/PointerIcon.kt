@@ -10,7 +10,7 @@ package android.view
  * the Compose call compiles and shows the right pointer.
  */
 open class PointerIcon private constructor(
-    val type: Int,
+    val iconType: Int,
     cursorType: Int,
 ) : java.awt.Cursor(cursorType) {
 

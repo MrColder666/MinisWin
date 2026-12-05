@@ -38,7 +38,6 @@ open class SpeechRecognizer {
     open fun stopListening() {}
     open fun cancel() {}
     open fun destroy() { listeners.clear() }
-    open fun isRecognitionAvailable(context: Context?): Boolean = false
 
     companion object {
         const val RESULTS_RECOGNITION = "results_recognition"

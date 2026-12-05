@@ -88,7 +88,6 @@ open class View(val context: Context) {
         contentDescriptionValue = contentDescription
     }
 
-    open fun setTag(tag: Any?) { tagValue = tag }
     // Android's Java accessors read as properties from Kotlin (`view.tag = x`); a
     // Kotlin getTag()/setTag() pair is not synthesised into one, so they are declared
     // as properties here. The keyed overloads stay as functions.
@@ -173,16 +172,13 @@ open class View(val context: Context) {
     open fun dispatchTouchEvent(event: MotionEvent): Boolean = onTouchListener?.onTouch(this, event) ?: false
 
     open fun setEnabled(enabled: Boolean) { enabledValue = enabled }
-    open fun setClickable(clickable: Boolean) { clickableValue = clickable }
     open fun setPressed(pressed: Boolean) {}
     var isClickable: Boolean
         get() = clickableValue
         set(value) { clickableValue = value }
-    open fun setFocusable(focusable: Boolean) { focusableValue = focusable }
     var isFocusable: Boolean
         get() = focusableValue
         set(value) { focusableValue = value }
-    open fun setFocusableInTouchMode(focusable: Boolean) { focusableValue = focusable }
     open fun requestFocus(): Boolean = true
     open fun requestFocus(direction: Int): Boolean = true
     open fun clearFocus() {}
@@ -212,7 +208,6 @@ open class View(val context: Context) {
     open fun announceForAccessibility(text: CharSequence?) {}
     open fun setAccessibilityDelegate(delegate: Any?) {}
     open fun setImportantForAccessibility(mode: Int) {}
-    open fun getContext(): Context = context
     val rootView: View get() = this
 
     open fun findViewById(id: Int): View? = if (idValue == id) this else null

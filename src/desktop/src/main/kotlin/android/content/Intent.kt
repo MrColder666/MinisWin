@@ -1,11 +1,22 @@
 package android.content
 
 /** `android.content.Intent` on the desktop: a data holder, no dispatching. */
-class Intent(var action: String? = null, var data: android.net.Uri? = null) {
+class Intent(action: String? = null, data: android.net.Uri? = null) {
     private val extras = HashMap<String, Any?>()
     private val categories = mutableSetOf<String>()
 
-    constructor(action: String, uri: android.net.Uri) : this(action, uri as android.net.Uri?)
+    // Android is Java: getAction()/setAction() exist as methods. Kotlin call sites read
+    // and write them as properties (`intent.action`, `intent.data = uri`) but also chain
+    // `Intent(ctx, Foo::class.java).setAction(...)`. Both spellings therefore have to
+    // exist, so the property setters carry distinct JVM names.
+    @set:JvmName("setActionValue")
+    var action: String? = action
+
+    @set:JvmName("setDataValue")
+    var data: android.net.Uri? = data
+
+    fun setAction(action: String?): Intent = apply { this.action = action }
+    fun setData(data: android.net.Uri?): Intent = apply { this.data = data }
 
     /** `Intent(Context, Class)` — the launch-an-activity form. */
     constructor(context: android.content.Context?, cls: Class<*>?) : this(null as String?, null as android.net.Uri?) {
@@ -18,7 +29,10 @@ class Intent(var action: String? = null, var data: android.net.Uri? = null) {
     @get:JvmName("jvmFlags")
     @set:JvmName("jvmSetFlags")
     var flags: Int = 0
+    @set:JvmName("setPackageValue")
     var `package`: String? = null
+
+    fun setPackage(packageName: String?): Intent = apply { this.`package` = packageName }
     var component: android.content.ComponentName? = null
 
     fun putExtra(name: String, value: String?) = apply { extras[name] = value }
@@ -86,11 +100,6 @@ class Intent(var action: String? = null, var data: android.net.Uri? = null) {
 
     fun hasCategory(category: String?): Boolean = categories?.contains(category) == true
     fun setFlags(flags: Int) = apply { this.flags = flags }
-    fun getAction(): String? = action
-    fun setAction(action: String?) = apply { this.action = action }
-    fun getData(): android.net.Uri? = data
-    fun setPackage(packageName: String?) = apply { this.`package` = packageName }
-    fun getPackage(): String? = `package`
     fun clone(): Intent = Intent(action, data).also { copy ->
         copy.type = type
         copy.flags = flags

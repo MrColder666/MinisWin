@@ -75,7 +75,6 @@ class ClipData private constructor(private val label: CharSequence?, private val
     override fun toString(): String = "ClipData(${getItemAt(0)?.coerceToText(null) ?: ""})"
 
     class Description(val label: CharSequence?, private val mimeTypes: Array<String>) {
-        fun getLabel(): CharSequence? = label
         fun getMimeTypeCount(): Int = mimeTypes.size
         fun getMimeType(index: Int): String = mimeTypes[index]
     }

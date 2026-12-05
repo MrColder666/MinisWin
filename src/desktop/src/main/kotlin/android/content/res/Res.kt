@@ -87,7 +87,6 @@ open class Resources(private val context: Context? = null) {
 }
 
 class ColorStateList(val defaultColor: Int) {
-    fun getDefaultColor(): Int = defaultColor
     fun getColorForState(state: IntArray?, defaultColor: Int): Int = defaultColor
 }
 

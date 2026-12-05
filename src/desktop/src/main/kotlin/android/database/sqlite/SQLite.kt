@@ -272,12 +272,12 @@ abstract class SQLiteOpenHelper(
 
 
     open val writableDatabase: SQLiteDatabase
-        get() = getWritableDatabase()
+        get() = openWritableDatabase()
 
     open val readableDatabase: SQLiteDatabase
-        get() = getReadableDatabase()
+        get() = openWritableDatabase()
 
-    open fun getWritableDatabase(): SQLiteDatabase {
+    open fun openWritableDatabase(): SQLiteDatabase {
         database?.let { if (it.isOpen) return it }
         val file = if (name == null) {
             File(android.content.Context.root().toFile(), "db/minis-memory.db")
@@ -287,9 +287,6 @@ abstract class SQLiteOpenHelper(
         val db = SQLiteDatabase.openDatabase(file.path, SQLiteDatabase.CREATE_IF_NECESSARY)
         return openDatabase(db)
     }
-
-    @Synchronized
-    open fun getReadableDatabase(): SQLiteDatabase = getWritableDatabase()
 
     @Synchronized
     private fun openDatabase(db: SQLiteDatabase): SQLiteDatabase {
