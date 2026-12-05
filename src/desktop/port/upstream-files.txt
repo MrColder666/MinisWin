@@ -55,3 +55,8 @@ com/openminis/app/data/db/UsageRecord.kt
 com/openminis/app/data/db/UsageRowRecord.kt
 com/openminis/app/data/db/WebAppShortcutDao.kt
 com/openminis/app/data/db/WebAppShortcutEntity.kt
+
+# ── types the models reference ────────────────────────────────────────────
+com/openminis/app/provider/TlsFailure.kt
+com/openminis/app/usage/ProviderUsage.kt
+com/openminis/app/backup/BackupFormat.kt
