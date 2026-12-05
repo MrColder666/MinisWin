@@ -50,6 +50,12 @@ open class Context {
     open fun getColor(resId: Int): Int = 0xFF000000.toInt()
 
     companion object {
+        const val MODE_PRIVATE = 0
+        const val MODE_APPEND = 1
+        const val MODE_MULTI_PROCESS = 4
+        const val MODE_WORLD_READABLE = 2
+        const val MODE_WORLD_WRITEABLE = 1
+
         /** %LOCALAPPDATA%\Minis, or ~/.minis off Windows. */
         fun root(): java.nio.file.Path =
             java.nio.file.Paths.get(

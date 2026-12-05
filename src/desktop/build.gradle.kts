@@ -60,6 +60,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     // Android ships org.json in the framework; the JVM does not.
     implementation("org.json:json:20240303")
+    // HTTP stack for the provider layer (Android ships OkHttp via Gradle too).
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.squareup.okhttp3:okhttp-sse:4.12.0")
 
     // Room's multiplatform runtime: upstream's entities and DAOs are compiled
     // unchanged, the desktop declarations live in desktop/data/MinDatabase.kt.

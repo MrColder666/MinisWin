@@ -99,3 +99,9 @@ com/openminis/app/data/FastModePrefs.kt
 com/openminis/app/data/repository/ProviderRepository.kt
 com/openminis/app/logging/AppLogger.kt
 com/openminis/app/tools/VisionGroupResolver.kt
+
+# ── helpers the provider layer needs ──────────────────────────────────────
+com/openminis/app/provider/JsonExt.kt
+com/openminis/app/usage/StoredUsage.kt
+com/openminis/app/auth/KimiDeviceFlow.kt
+com/openminis/app/auth/CopilotDeviceFlow.kt
