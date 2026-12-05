@@ -60,3 +60,17 @@ com/openminis/app/data/db/WebAppShortcutEntity.kt
 com/openminis/app/provider/TlsFailure.kt
 com/openminis/app/usage/ProviderUsage.kt
 com/openminis/app/backup/BackupFormat.kt
+
+# ── provider contract + usage model (platform-free) ───────────────────────
+com/openminis/app/provider/LLMProvider.kt
+com/openminis/app/provider/ModelReleaseIndex.kt
+com/openminis/app/provider/OpenCodeSessionHeader.kt
+com/openminis/app/provider/thinking/ThinkingRule.kt
+com/openminis/app/provider/thinking/ThinkingRuleCoding.kt
+com/openminis/app/provider/thinking/ThinkingRuleResolver.kt
+com/openminis/app/provider/thinking/ThinkingWireFormat.kt
+com/openminis/app/usage/UsageReport.kt
+com/openminis/app/network/NetworkHttp.kt
+com/openminis/app/data/db/ProviderConfigMapping.kt
+com/openminis/app/backup/BackupProviderMerge.kt
+com/openminis/app/backup/BackupCredentialRestore.kt
