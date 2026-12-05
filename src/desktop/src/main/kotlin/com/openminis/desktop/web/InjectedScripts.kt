@@ -5,7 +5,7 @@ import org.json.JSONObject
 
 /**
  * The agent-facing JavaScript that ships inside the jar
- * (`src/desktop/src/main/resources/webview/*.js`).
+ * (one file per extractor, in `src/desktop/src/main/resources/webview`).
  *
  * Every script is a *body*, not a whole function: [call] wraps it in
  *

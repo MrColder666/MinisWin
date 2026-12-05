@@ -1,5 +1,26 @@
 # Changelog
 
+## [v0.4.0] — 2026-12-06
+
+`browser_use` 在 Windows 上**真的能用了**（里程碑 M2）：22 个动作全部由内嵌 Chromium 执行，没有一个返回“不支持”。
+
+### 新增
+- **`com.openminis.desktop.web.CefBrowserEngine`**：装进 `BrowserUseManager.engine` / `snapshotter`，每个 `BrowserAction` 都有实现：
+  - 原生 `CefBrowser`：`navigate`（等待 load 结束，带超时）、后退/前进/刷新/停止（`TabRenderer`，工具栏与 `BrowserUseManager` 走同一条路）；
+  - CDP（`CefBrowser.getDevToolsClient().executeDevToolsMethod`）：`execute_js` / `get_text` / `find_elements` / `get_backbone` / `get_readable` / `get_page_info` / `scroll` / `scroll_and_collect` / `wait_for_dom_stable` 的注入脚本（`Runtime.evaluate`，JSON 序列化返回值 + 超时），`click`/`hover` 的坐标回退与 `type` 的聚焦元素路径（`Input.dispatchMouseEvent` / `Input.insertText`），`screenshot`（`Page.captureScreenshot`，支持 `full_page`），`set_viewport`（`Emulation.setDeviceMetricsOverride`），`fetch`（页面上下文 `fetch()` → base64）；
+  - `CefCookieManager`：`get_cookies` / `set_cookies`；
+  - 标签池：`new_tab` / `close_tab` / `list_tabs`。
+- **标签即浏览器**：`CefTabSession` / `CefTabs` 让每个 `Tab` 持有自己的 `CefBrowser`，由 `BrowserTabPool` 创建与关闭；切换标签只换 `SwingPanel` 里的 AWT 组件，**不重建浏览器**（历史、页面状态、登录态都在）。
+- **注入脚本随包内置**：`src/desktop/src/main/resources/webview/`（readability / backbone / find_elements / scroll_and_collect / wait_dom_stable），由 `InjectedScripts` 统一包装：脚本一律返回 JSON 字符串，抛错变成 `__error`，不再让协议层报错。
+- **下载**：`CefDownloadHandler` 写到 `%LOCALAPPDATA%\Minis\downloads`（重名自动加序号），进度进 `BrowserTabPool.downloads` / `activeDownload`，完成事件进 `onDownloadEvent`。
+- **渲染进程死亡**：`CefRequestHandler.onRenderProcessTerminated` → `BrowserUseManager.isRendererDead`，标签在下次使用时自动重建浏览器。
+- 截图落盘到 `%LOCALAPPDATA%\Minis\browser`（PNG），同时按 `BrowserActionResult` 返回 base64（JPEG，给视觉模型）。
+- CI：`actions/cache@v4` 缓存 `src/desktop/build/jcef-cache`（key 带 natives tag），`packageMsi` 不再每次重下 163 MB Chromium。
+
+### 说明 / 限制
+- **OSR 在 JCEF 152 上不可用**：`CefBrowserOsr` / `CefRenderer` 依赖 `com.jogamp.opengl.**`，构造函数就会 `createGLCanvas()`，而 `onPaint` 在没有 GL 上下文时直接 return —— 没有 JOGL 就永远拿不到像素，jcefmaven 也不带 JOGL。因此所有标签都用窗口化 `CefBrowserWr`，agent 标签只是“不挂到界面上”的标签，像素走 CDP 截图（对未显示的浏览器同样有效），退化路径再试 `createScreenshot` 与 AWT 重绘。
+- 视口覆盖（`set_viewport`）走 `Emulation.setDeviceMetricsOverride`，是 CSS 视口而不是窗口尺寸；`reset=true` 清除覆盖。
+
 ## [v0.3.0] — 2026-12-05
 
 内置浏览器接上了**真的 Chromium**（里程碑 M1，设计见 `docs/BROWSER-DESIGN.md`）。
