@@ -1,5 +1,6 @@
 package com.openminis.desktop.web
 
+import com.openminis.app.browser.BrowserHistoryStore
 import com.openminis.app.logging.AppLogger
 import com.openminis.desktop.platform.AppPaths
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -15,6 +16,7 @@ import org.cef.CefSettings
 import org.cef.browser.CefBrowser
 import org.cef.browser.CefFrame
 import org.cef.browser.CefRequestContext
+import org.cef.callback.CefSchemeRegistrar
 import org.cef.handler.CefDisplayHandlerAdapter
 import org.cef.handler.CefLifeSpanHandlerAdapter
 import org.cef.handler.CefLoadHandler
@@ -60,7 +62,7 @@ object CefRuntime {
      */
     private const val DEFAULT_USER_AGENT =
         "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
-            "Chrome/152.0.0.0 Safari/537.36 Minis/0.3.0"
+            "Chrome/152.0.0.0 Safari/537.36 Minis/0.6.0"
 
     /** What [init] is doing; the browser view renders each case differently. */
     sealed interface Phase {
@@ -307,15 +309,30 @@ object CefRuntime {
                 override fun stateHasChanged(state: CefApp.CefAppState?) {
                     AppLogger.info(TAG, "jcef: state $state")
                 }
+
+                // M4: `minis://` must exist before the request context does —
+                // CEF refuses to route a scheme it was never told about, and
+                // this callback is the only place (pre-context) to declare it.
+                override fun onRegisterCustomSchemes(registrar: CefSchemeRegistrar?) {
+                    MinisScheme.registerCustomScheme(registrar)
+                }
             })
             // Chromium's own GPU sandbox is unhappy inside a JVM that already
             // owns the process on some drivers; software compositing is a safer
             // default for an app shell (it can be revisited once embedding is
             // proven on real hardware).
             builder.addJcefArgs("--disable-gpu-shader-disk-cache")
+            // The HTML preview loads sandbox output straight from disk
+            // (`file://…/index.html` with sibling `app.js` / `style.css`), which
+            // Chromium refuses by default.
+            builder.addJcefArgs("--allow-file-access-from-files")
 
             val instance = builder.build()
             app = instance
+            // M4: the scheme is declared (above, pre-context); now attach the
+            // handler that answers it. Failure is not fatal — minis:// links
+            // then 404 like they did before M4, everything else works.
+            MinisScheme.install(instance)
             val chrome = runCatching { instance.version?.chromeVersion }.getOrNull()
             _phase.value = Phase.Ready(chrome ?: "unknown")
             AppLogger.info(
@@ -392,6 +409,10 @@ object CefRuntime {
     // ---------------------------------------------------------------- handlers
 
     private fun wireEvents(client: CefClient, events: PageEvents) {
+        // M4: history. Every committed top-level navigation lands in
+        // `BrowserHistoryStore`, which is what `BrowserHistorySheet` reads.
+        // Only http/https is history: a `minis://` file view or `about:blank`
+        // is not a visit, and recording it would bury the real pages.
         client.addLoadHandler(object : CefLoadHandlerAdapter() {
             override fun onLoadingStateChange(
                 browser: CefBrowser?,
@@ -406,6 +427,7 @@ object CefRuntime {
                 if (frame?.isMain != true) return
                 val url = browser?.url ?: ""
                 if (url.isNotEmpty()) events.onAddressChanged(url)
+                recordHistory(url, title = null)
                 events.onLoadFinished(url, httpStatusCode)
             }
 
@@ -432,7 +454,12 @@ object CefRuntime {
             }
 
             override fun onTitleChange(browser: CefBrowser?, title: String?) {
-                if (title != null) events.onTitleChanged(title)
+                if (title != null) {
+                    events.onTitleChanged(title)
+                    // onLoadEnd fires before the title is known, so the entry
+                    // was created labelled by its URL; name it now.
+                    recordHistory(runCatching { browser?.url }.getOrNull(), title)
+                }
             }
         })
         // Downloads: %LOCALAPPDATA%\Minis\downloads, progress to the tab pool.
@@ -521,6 +548,27 @@ object CefRuntime {
                 events.onBrowserClosed()
             }
         })
+    }
+
+    /** True for the URLs a history log is about. */
+    private fun isHistoric(url: String?): Boolean {
+        val value = url?.trim().orEmpty()
+        return value.startsWith("http://", ignoreCase = true) || value.startsWith("https://", ignoreCase = true)
+    }
+
+    /**
+     * Writes a navigation (or a late title) into [BrowserHistoryStore].
+     *
+     * Never throws: history is a convenience, and a full disk must not break a
+     * page load.
+     */
+    private fun recordHistory(url: String?, title: String?) {
+        if (!isHistoric(url)) return
+        val clean = url!!.trim()
+        runCatching {
+            val store = BrowserHistoryStore.shared()
+            if (title.isNullOrBlank()) store.record(clean) else store.recordTitle(clean, title)
+        }.onFailure { AppLogger.warning(TAG, "history record failed: ${it.message}") }
     }
 
     /** Opens a URL in the user's default browser — the fallback path's action. */

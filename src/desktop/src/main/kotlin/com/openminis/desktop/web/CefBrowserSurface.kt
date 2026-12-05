@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.openminis.app.browser.BrowserWebViewHandle
 import com.openminis.app.logging.AppLogger
+import java.awt.Component
 
 /**
  * A real Chromium view inside the Compose hierarchy.
@@ -52,15 +53,37 @@ fun CefBrowserSurface(handle: BrowserWebViewHandle, modifier: Modifier = Modifie
         if (component == null) {
             NoBrowser(modifier)
         } else {
-            DisposableEffect(session, component) {
-                onDispose { session.releaseComponent(component) }
-            }
-            SwingPanel(
-                modifier = modifier,
-                factory = { component },
-            )
+            CefSwingHost(component = component, modifier = modifier) { session.releaseComponent(it) }
         }
     }
+}
+
+/**
+ * Mounts one browser's AWT component in the Compose hierarchy.
+ *
+ * Shared by the browser tab ([CefBrowserSurface]) and by the in-chat HTML
+ * preview (`com.openminis.app.ui.preview`), which owns a browser without being
+ * a tab. [onRelease] runs when the composition drops the component: it detaches
+ * the component from its Swing container without closing the page, so the same
+ * browser can be mounted again later (switching tabs, expanding the preview to
+ * fullscreen).
+ */
+@Composable
+fun CefSwingHost(
+    component: Component,
+    modifier: Modifier = Modifier,
+    onRelease: (Component) -> Unit = {},
+) {
+    DisposableEffect(component) {
+        onDispose {
+            runCatching { onRelease(component) }
+                .onFailure { AppLogger.warning("CefBrowser", "release failed: ${it.message}") }
+        }
+    }
+    SwingPanel(
+        modifier = modifier,
+        factory = { component },
+    )
 }
 
 /** Chromium is up but this tab's browser could not be built (or is being rebuilt). */

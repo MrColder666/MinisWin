@@ -1,6 +1,11 @@
 package com.openminis.app.browser
 
 import android.content.Context
+import com.openminis.app.logging.AppLogger
+import com.openminis.desktop.platform.AppPaths
+import org.json.JSONArray
+import org.json.JSONObject
+import java.nio.file.Files
 import java.util.concurrent.ConcurrentHashMap
 
 /** One visited page, as the browser history sheet lists it. */
@@ -11,48 +16,153 @@ data class BrowserHistoryEntry(
 )
 
 /**
- * Desktop stand-in for upstream `browser/BrowserHistoryStore` (an Android
- * SharedPreferences-backed history log). The desktop keeps the same singleton
- * shape and an in-memory ring buffer; nothing is persisted between runs.
+ * Desktop counterpart of upstream `browser/BrowserHistoryStore`.
+ *
+ * Same singleton shape as Android's SharedPreferences log, same read API
+ * (`search`, `all`, `record`, `remove`, `clear`) so `BrowserHistorySheet` and
+ * `BrowserSheet` compile and behave unchanged — but it is filled from a real
+ * source: `CefRuntime`'s load handler records every committed http/https
+ * navigation (see `CefRuntime.wireEvents`), and the log is persisted to
+ * `%LOCALAPPDATA%\Minis\browser\history.json` so it survives a restart.
+ *
+ * Recording is deliberately forgiving: a crash inside history must never take
+ * a page load with it, so every I/O path is guarded and a failure only logs.
  */
-class BrowserHistoryStore private constructor(private val context: Context) {
+class BrowserHistoryStore private constructor(private val context: Context?) {
 
     companion object {
+        private const val TAG = "BrowserHistory"
+        private const val DEFAULT_KEY = "minis"
+        private const val FILENAME = "history.json"
+        private const val LIMIT = 500
+
         private val instances = ConcurrentHashMap<String, BrowserHistoryStore>()
 
+        /** The one store, whatever context a caller happens to hold. */
         @JvmStatic
-        fun getInstance(context: Context): BrowserHistoryStore =
-            instances.getOrPut(context.applicationContext.packageName ?: "minis") {
-                BrowserHistoryStore(context.applicationContext)
-            }
+        fun getInstance(context: Context): BrowserHistoryStore = shared()
+
+        /**
+         * The store without a `Context`: `CefRuntime`'s load handler has none,
+         * and a per-context instance would mean the browser recorded into a
+         * different list than the sheet reads from.
+         */
+        @JvmStatic
+        fun shared(): BrowserHistoryStore =
+            instances.getOrPut(DEFAULT_KEY) { BrowserHistoryStore(null) }
     }
 
-    private val limit = 500
     private val entries = ArrayDeque<BrowserHistoryEntry>()
+    private val lock = Any()
 
-    @Synchronized
+    private val file = AppPaths.browser.resolve(FILENAME)
+
+    init {
+        load()
+    }
+
+    /** Records a committed navigation; the newest visit of a URL wins the top slot. */
     fun record(url: String, title: String? = null) {
         if (url.isBlank()) return
-        entries.removeAll { it.url == url }
-        entries.addFirst(BrowserHistoryEntry(url = url, title = title?.takeIf { it.isNotBlank() } ?: url))
-        while (entries.size > limit) entries.removeLast()
+        val clean = url.trim()
+        synchronized(lock) {
+            entries.removeAll { it.url == clean }
+            entries.addFirst(
+                BrowserHistoryEntry(
+                    url = clean,
+                    title = title?.takeIf { it.isNotBlank() } ?: clean,
+                ),
+            )
+            while (entries.size > LIMIT) entries.removeLast()
+        }
+        save()
     }
 
-    @Synchronized
-    fun all(): List<BrowserHistoryEntry> = entries.toList()
+    /**
+     * Fills in (or replaces) the title of a URL that is already in the log.
+     *
+     * Chromium reports `onLoadEnd` before `onTitleChange`, so the entry is
+     * created with the URL as its label and named a moment later. Deliberately
+     * does not reorder: the visit's position is the navigation's, not the
+     * title's.
+     */
+    fun recordTitle(url: String, title: String) {
+        if (url.isBlank() || title.isBlank()) return
+        var changed = false
+        synchronized(lock) {
+            val index = entries.indexOfFirst { it.url == url }
+            if (index >= 0 && entries[index].title != title) {
+                val previous = entries[index]
+                entries[index] = previous.copy(title = title)
+                changed = true
+            }
+        }
+        if (changed) save()
+    }
 
-    @Synchronized
+    fun all(): List<BrowserHistoryEntry> = synchronized(lock) { entries.toList() }
+
     fun search(query: String): List<BrowserHistoryEntry> {
         val q = query.trim()
         if (q.isEmpty()) return all()
-        return entries.filter { it.url.contains(q, ignoreCase = true) || it.title.contains(q, ignoreCase = true) }
+        return all().filter {
+            it.url.contains(q, ignoreCase = true) || it.title.contains(q, ignoreCase = true)
+        }
     }
 
-    @Synchronized
     fun remove(entry: BrowserHistoryEntry) {
-        entries.removeAll { it.url == entry.url }
+        synchronized(lock) { entries.removeAll { it.url == entry.url } }
+        save()
     }
 
-    @Synchronized
-    fun clear() = entries.clear()
+    fun clear() {
+        synchronized(lock) { entries.clear() }
+        save()
+    }
+
+    // ------------------------------------------------------------------ storage
+
+    private fun save() {
+        val snapshot = all()
+        runCatching {
+            Files.createDirectories(file.parent)
+            val array = JSONArray()
+            for (entry in snapshot) {
+                array.put(
+                    JSONObject()
+                        .put("url", entry.url)
+                        .put("title", entry.title)
+                        .put("visitedAt", entry.visitedAt),
+                )
+            }
+            Files.write(file, array.toString().toByteArray())
+        }.onFailure {
+            AppLogger.warning(TAG, "could not persist history: ${it.message}")
+        }
+    }
+
+    private fun load() {
+        if (!runCatching { Files.isRegularFile(file) }.getOrDefault(false)) return
+        runCatching {
+            val array = JSONArray(String(Files.readAllBytes(file)))
+            synchronized(lock) {
+                entries.clear()
+                for (i in 0 until array.length()) {
+                    val obj = array.optJSONObject(i) ?: continue
+                    val url = obj.optString("url")
+                    if (url.isBlank()) continue
+                    entries.addLast(
+                        BrowserHistoryEntry(
+                            url = url,
+                            title = obj.optString("title").ifBlank { url },
+                            visitedAt = obj.optLong("visitedAt", 0L),
+                        ),
+                    )
+                }
+                while (entries.size > LIMIT) entries.removeLast()
+            }
+        }.onFailure {
+            AppLogger.warning(TAG, "could not read history: ${it.message}")
+        }
+    }
 }

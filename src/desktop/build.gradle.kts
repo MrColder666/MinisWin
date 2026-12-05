@@ -13,7 +13,7 @@ plugins {
 }
 
 group = "com.openminis"
-version = "0.5.0"
+version = "0.6.0"
 
 // The upstream UI libraries pull kotlin-stdlib 2.4.x, whose metadata a 2.2.20
 // compiler refuses to read. Pin the stdlib (and drop the legacy jdk7/jdk8
@@ -44,6 +44,27 @@ val portListFile = file("port/upstream-files.txt")
 val upstreamFiles: List<String> = portListFile.readLines()
     .map(String::trim)
     .filter { it.isNotEmpty() && !it.startsWith("#") }
+
+/**
+ * M5: the KaTeX bundle the Android build ships with (`src/android/app/src/main/
+ * assets/katex` — katex.min.js/.css, mhchem, the woff2 fonts) is what the desktop
+ * formula renderer typesets with. It is copied into the app's resources at build
+ * time rather than vendored a second time in this tree, and served to the hidden
+ * renderer browser as `minis://app/katex/…` (see `MinisScheme`).
+ */
+val katexAssetsDir = rootProject.file("../android/app/src/main/assets/katex")
+
+val copyKatexAssets = tasks.register<Sync>("copyKatexAssets") {
+    group = "katex"
+    description = "Copy the Android KaTeX bundle into the desktop app resources."
+    from(katexAssetsDir)
+    into(layout.buildDirectory.dir("generated/katex"))
+}
+
+tasks.named<org.gradle.language.jvm.tasks.ProcessResources>("processResources") {
+    dependsOn(copyKatexAssets)
+    from(layout.buildDirectory.dir("generated/katex")) { into("katex") }
+}
 
 val syncUpstream = tasks.register<Sync>("syncUpstream") {
     from(upstreamRoot) { include(upstreamFiles) }
@@ -379,7 +400,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Minis"
-            packageVersion = "0.5.0"
+            packageVersion = "0.6.0"
             description = "Minis for Windows"
             vendor = "OpenMinis (GPLv3)"
             // Chromium ships inside the image: <root>/windows/** is merged into

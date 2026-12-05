@@ -1,0 +1,101 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<link rel="stylesheet" href="katex.min.css">
+<script src="katex.min.js"></script>
+<script src="mhchem.min.js"></script>
+<style>
+  /* Same rules as the Android asset (src/android/app/src/main/assets/katex/
+     katex-render.html), for the same reasons: a locked text-size-adjust so a
+     captured bitmap is exactly the measured size, no margins so the measured
+     box is the formula's box, and a gutter for equation numbers. */
+  html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { background: transparent; overflow: hidden; }
+  #math { display: inline-block; padding: 2px 4px; }
+  body.dark #math { color: #fff; }
+  body.light #math { color: #000; }
+
+  /* `\tag{}` / auto-numbered \begin{align} render as an absolutely positioned
+     `.tag { right: 0 }`. #math is inline-block (shrink-to-fit), so without a
+     minimum width the number is painted on top of the formula; the gutter gives
+     `right: 0` somewhere to go. Scoped to formulas that actually carry a tag so
+     untagged geometry (and its cached size) is unchanged. */
+  #math.has-tag .katex-display > .katex > .katex-html {
+    min-width: 100%;
+    padding-right: 3.5em;
+  }
+</style>
+</head>
+<body class="light">
+<span id="math"></span>
+<script>
+/**
+ * Typesets one formula and reports its box.
+ *
+ * Called from the Kotlin side as
+ *   window.minisKatex.render(tex, displayMode, fontSizePx, isDark)
+ * over CDP `Runtime.evaluate` with `awaitPromise: true`, so it resolves to the
+ * JSON string the caller parses: {"width":..,"height":..} or {"error":".."}.
+ *
+ * The two requestAnimationFrame hops are the same fix the Android renderer
+ * needed: `getBoundingClientRect()` immediately after `katex.render()` can
+ * report a box from before the fonts settled, and the screenshot that follows
+ * would then clip a formula that had already grown.
+ */
+window.minisKatex = {
+  ready: function () {
+    return typeof katex !== 'undefined' && typeof katex.render === 'function';
+  },
+  render: function (tex, displayMode, fontSizePx, isDark) {
+    return new Promise(function (resolve) {
+      try {
+        if (typeof katex === 'undefined') {
+          resolve(JSON.stringify({ error: 'katex did not load' }));
+          return;
+        }
+        document.body.className = isDark ? 'dark' : 'light';
+        var el = document.getElementById('math');
+        el.style.fontSize = (fontSizePx || 16) + 'px';
+        katex.render(tex, el, {
+          displayMode: !!displayMode,
+          // Throw instead of painting the raw source in red: a formula that
+          // KaTeX cannot parse must fall back to monospace text in the app,
+          // not become a giant red bitmap.
+          throwOnError: true,
+          strict: false,
+          trust: true,
+          output: 'html'
+        });
+        // Set before measuring: the class changes the width, and the clip the
+        // caller derives from the measurement has to include the number.
+        el.classList.toggle('has-tag', !!el.querySelector('.katex-html > .tag'));
+        var measure = function () {
+          var rect = el.getBoundingClientRect();
+          resolve(JSON.stringify({
+            width: Math.ceil(rect.width),
+            height: Math.ceil(rect.height)
+          }));
+        };
+        if (document.fonts && document.fonts.ready) {
+          document.fonts.ready.then(function () {
+            requestAnimationFrame(function () {
+              requestAnimationFrame(measure);
+            });
+          });
+        } else {
+          requestAnimationFrame(function () {
+            requestAnimationFrame(measure);
+          });
+        }
+      } catch (e) {
+        resolve(JSON.stringify({ error: String((e && e.message) || e) }));
+      }
+    });
+  }
+};
+</script>
+</body>
+</html>
