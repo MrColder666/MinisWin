@@ -49,9 +49,9 @@ class NotificationCompat private constructor() {
         val title: CharSequence?,
         val actionIntent: Any?,
     ) {
-        var remoteInputs: List<RemoteInput> = emptyList()
-        var allowGeneratedReplies: Boolean = false
-        var isAuthenticationRequired: Boolean = false
+        var inputs: List<RemoteInput> = emptyList()
+        var allowsGeneratedReplies: Boolean = false
+        var needsAuthentication: Boolean = false
 
         class Builder(
             private val icon: Int,
@@ -59,23 +59,23 @@ class NotificationCompat private constructor() {
             private val intent: Any?,
         ) {
             private val remoteInputs = mutableListOf<RemoteInput>()
-            private var allowGeneratedReplies = false
-            private var authenticationRequired = false
+            private var allowGenReplies = false
+            private var authRequired = false
 
             fun addRemoteInput(remoteInput: RemoteInput?): Builder = apply {
                 remoteInput?.let { remoteInputs += it }
             }
 
             fun setAllowGeneratedReplies(allow: Boolean): Builder =
-                apply { allowGeneratedReplies = allow }
+                apply { allowGenReplies = allow }
 
             fun setAuthenticationRequired(required: Boolean): Builder =
-                apply { authenticationRequired = required }
+                apply { authRequired = required }
 
             fun build(): Action = Action(icon, title, intent).also {
-                it.remoteInputs = remoteInputs.toList()
-                it.allowGeneratedReplies = allowGeneratedReplies
-                it.isAuthenticationRequired = authenticationRequired
+                it.inputs = remoteInputs.toList()
+                it.allowsGeneratedReplies = allowGenReplies
+                it.needsAuthentication = authRequired
             }
         }
     }
@@ -84,37 +84,37 @@ class NotificationCompat private constructor() {
 
         private var context: Context? = null
 
-        var contentTitle: CharSequence? = null
-        var contentText: CharSequence? = null
-        var subText: CharSequence? = null
-        var smallIcon: Int = 0
-        var style: Style? = null
-        var contentIntent: Any? = null
-        var deleteIntent: Any? = null
-        var fullScreenIntent: Any? = null
-        var autoCancel: Boolean = false
-        var ongoing: Boolean = false
-        var onlyAlertOnce: Boolean = false
-        var silent: Boolean = false
-        var priority: Int = PRIORITY_DEFAULT
-        var category: String? = null
-        var visibility: Int = VISIBILITY_PRIVATE
-        var `when`: Long = 0L
-        var showWhen: Boolean = false
-        var usesChronometer: Boolean = false
-        var chronometerCountDown: Boolean = false
-        var timeoutAfter: Long = 0L
-        var group: String? = null
-        var groupSummary: Boolean = false
-        var defaults: Int = 0
-        var foregroundServiceBehavior: Int = FOREGROUND_SERVICE_DEFAULT
-        var progressMax: Int = 0
-        var progress: Int = 0
-        var progressIndeterminate: Boolean = false
-        var color: Int = 0
-        var colorized: Boolean = false
-        var number: Int = 0
-        var publicVersion: Notification? = null
+        var titleText: CharSequence? = null
+        var bodyText: CharSequence? = null
+        var subTitleText: CharSequence? = null
+        var iconRes: Int = 0
+        var styleSpec: Style? = null
+        var openIntent: Any? = null
+        var dismissIntent: Any? = null
+        var fullScreenIntentSpec: Any? = null
+        var cancelsOnTap: Boolean = false
+        var isOngoing: Boolean = false
+        var alertsOnce: Boolean = false
+        var isSilent: Boolean = false
+        var priorityLevel: Int = PRIORITY_DEFAULT
+        var categoryName: String? = null
+        var visibilityLevel: Int = VISIBILITY_PRIVATE
+        var timestampMs: Long = 0L
+        var showsWhen: Boolean = false
+        var chronometer: Boolean = false
+        var chronometerDown: Boolean = false
+        var timeoutMillis: Long = 0L
+        var groupKey: String? = null
+        var isGroupSummary: Boolean = false
+        var defaultFlags: Int = 0
+        var fgsBehavior: Int = FOREGROUND_SERVICE_DEFAULT
+        var maxProgress: Int = 0
+        var currentProgress: Int = 0
+        var isIndeterminate: Boolean = false
+        var tintColor: Int = 0
+        var isColorized: Boolean = false
+        var badgeNumber: Int = 0
+        var publicCopy: Notification? = null
         val actions = mutableListOf<Action>()
 
         constructor(context: Context, channelId: String) : this(channelId) {
@@ -126,45 +126,45 @@ class NotificationCompat private constructor() {
             this.context = context
         }
 
-        fun setSmallIcon(icon: Int): Builder = apply { smallIcon = icon }
-        fun setSmallIcon(icon: Int, level: Int): Builder = apply { smallIcon = icon }
-        fun setContentTitle(title: CharSequence?): Builder = apply { contentTitle = title }
-        fun setContentText(text: CharSequence?): Builder = apply { contentText = text }
-        fun setSubText(text: CharSequence?): Builder = apply { subText = text }
-        fun setStyle(style: Style?): Builder = apply { this.style = style }
-        fun setContentIntent(intent: Any?): Builder = apply { contentIntent = intent }
-        fun setDeleteIntent(intent: Any?): Builder = apply { deleteIntent = intent }
+        fun setSmallIcon(icon: Int): Builder = apply { iconRes = icon }
+        fun setSmallIcon(icon: Int, level: Int): Builder = apply { iconRes = icon }
+        fun setContentTitle(title: CharSequence?): Builder = apply { titleText = title }
+        fun setContentText(text: CharSequence?): Builder = apply { bodyText = text }
+        fun setSubText(text: CharSequence?): Builder = apply { subTitleText = text }
+        fun setStyle(style: Style?): Builder = apply { styleSpec = style }
+        fun setContentIntent(intent: Any?): Builder = apply { openIntent = intent }
+        fun setDeleteIntent(intent: Any?): Builder = apply { dismissIntent = intent }
         fun setFullScreenIntent(intent: Any?, highPriority: Boolean): Builder =
-            apply { fullScreenIntent = intent }
-        fun setAutoCancel(autoCancel: Boolean): Builder = apply { this.autoCancel = autoCancel }
-        fun setOngoing(ongoing: Boolean): Builder = apply { this.ongoing = ongoing }
+            apply { fullScreenIntentSpec = intent }
+        fun setAutoCancel(autoCancel: Boolean): Builder = apply { cancelsOnTap = autoCancel }
+        fun setOngoing(ongoing: Boolean): Builder = apply { isOngoing = ongoing }
         fun setOnlyAlertOnce(onlyAlertOnce: Boolean): Builder =
-            apply { this.onlyAlertOnce = onlyAlertOnce }
-        fun setSilent(silent: Boolean): Builder = apply { this.silent = silent }
-        fun setPriority(priority: Int): Builder = apply { this.priority = priority }
-        fun setCategory(category: String?): Builder = apply { this.category = category }
-        fun setVisibility(visibility: Int): Builder = apply { this.visibility = visibility }
-        fun setWhen(whenMs: Long): Builder = apply { `when` = whenMs }
-        fun setShowWhen(show: Boolean): Builder = apply { showWhen = show }
+            apply { alertsOnce = onlyAlertOnce }
+        fun setSilent(silent: Boolean): Builder = apply { isSilent = silent }
+        fun setPriority(priority: Int): Builder = apply { priorityLevel = priority }
+        fun setCategory(category: String?): Builder = apply { categoryName = category }
+        fun setVisibility(visibility: Int): Builder = apply { visibilityLevel = visibility }
+        fun setWhen(whenMs: Long): Builder = apply { timestampMs = whenMs }
+        fun setShowWhen(show: Boolean): Builder = apply { showsWhen = show }
         fun setUsesChronometer(usesChronometer: Boolean): Builder =
-            apply { this.usesChronometer = usesChronometer }
+            apply { chronometer = usesChronometer }
         fun setChronometerCountDown(countDown: Boolean): Builder =
-            apply { chronometerCountDown = countDown }
-        fun setTimeoutAfter(durationMs: Long): Builder = apply { timeoutAfter = durationMs }
-        fun setGroup(group: String?): Builder = apply { this.group = group }
-        fun setGroupSummary(isGroupSummary: Boolean): Builder = apply { groupSummary = isGroupSummary }
-        fun setDefaults(defaults: Int): Builder = apply { this.defaults = defaults }
+            apply { chronometerDown = countDown }
+        fun setTimeoutAfter(durationMs: Long): Builder = apply { timeoutMillis = durationMs }
+        fun setGroup(group: String?): Builder = apply { groupKey = group }
+        fun setGroupSummary(groupSummary: Boolean): Builder = apply { isGroupSummary = groupSummary }
+        fun setDefaults(defaults: Int): Builder = apply { defaultFlags = defaults }
         fun setForegroundServiceBehavior(behavior: Int): Builder =
-            apply { foregroundServiceBehavior = behavior }
+            apply { fgsBehavior = behavior }
         fun setProgress(max: Int, progress: Int, indeterminate: Boolean): Builder = apply {
-            this.progressMax = max
-            this.progress = progress
-            this.progressIndeterminate = indeterminate
+            maxProgress = max
+            currentProgress = progress
+            isIndeterminate = indeterminate
         }
-        fun setColor(argb: Int): Builder = apply { color = argb }
-        fun setColorized(colorized: Boolean): Builder = apply { this.colorized = colorized }
-        fun setNumber(number: Int): Builder = apply { this.number = number }
-        fun setPublicVersion(version: Notification?): Builder = apply { publicVersion = version }
+        fun setColor(argb: Int): Builder = apply { tintColor = argb }
+        fun setColorized(colorized: Boolean): Builder = apply { isColorized = colorized }
+        fun setNumber(number: Int): Builder = apply { badgeNumber = number }
+        fun setPublicVersion(version: Notification?): Builder = apply { publicCopy = version }
         fun setLargeIcon(icon: Any?): Builder = this
         fun setTicker(tickerText: CharSequence?): Builder = this
         fun setLocalOnly(localOnly: Boolean): Builder = this

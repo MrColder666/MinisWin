@@ -21,18 +21,18 @@ class ShortcutInfoCompat private constructor(
     val intent: Intent?,
 ) {
     class Builder(private val context: Context?, private val id: String) {
-        private var shortLabel: CharSequence? = null
-        private var longLabel: CharSequence? = null
-        private var icon: IconCompat? = null
-        private var intent: Intent? = null
+        private var shortLabelValue: CharSequence? = null
+        private var longLabelValue: CharSequence? = null
+        private var iconValue: IconCompat? = null
+        private var intentValue: Intent? = null
 
-        fun setShortLabel(shortLabel: CharSequence?): Builder = apply { this.shortLabel = shortLabel }
-        fun setLongLabel(longLabel: CharSequence?): Builder = apply { this.longLabel = longLabel }
-        fun setIcon(icon: IconCompat?): Builder = apply { this.icon = icon }
-        fun setIntent(intent: Intent?): Builder = apply { this.intent = intent }
+        fun setShortLabel(shortLabel: CharSequence?): Builder = apply { shortLabelValue = shortLabel }
+        fun setLongLabel(longLabel: CharSequence?): Builder = apply { longLabelValue = longLabel }
+        fun setIcon(icon: IconCompat?): Builder = apply { iconValue = icon }
+        fun setIntent(intent: Intent?): Builder = apply { intentValue = intent }
 
         fun build(): ShortcutInfoCompat =
-            ShortcutInfoCompat(id, shortLabel, longLabel, icon, intent)
+            ShortcutInfoCompat(id, shortLabelValue, longLabelValue, iconValue, intentValue)
     }
 }
 

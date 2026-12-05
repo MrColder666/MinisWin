@@ -14,26 +14,26 @@ class RemoteInput(
     val resultKey: CharSequence?,
     val label: CharSequence?,
 ) {
-    var allowFreeFormInput: Boolean = true
-    var choices: Array<CharSequence>? = null
-    var extras: android.os.Bundle? = null
+    var allowsFreeForm: Boolean = true
+    var choiceList: Array<CharSequence>? = null
+    var extrasBundle: android.os.Bundle? = null
 
     class Builder(private val resultKey: CharSequence?) {
-        private var label: CharSequence? = null
-        private var allowFreeFormInput = true
-        private var choices: Array<CharSequence>? = null
-        private var extras: android.os.Bundle? = null
+        private var labelText: CharSequence? = null
+        private var freeForm = true
+        private var choiceValues: Array<CharSequence>? = null
+        private var extrasBundle: android.os.Bundle? = null
 
-        fun setLabel(label: CharSequence?): Builder = apply { this.label = label }
+        fun setLabel(label: CharSequence?): Builder = apply { labelText = label }
         fun setAllowFreeFormInput(allow: Boolean): Builder =
-            apply { allowFreeFormInput = allow }
-        fun setChoices(choices: Array<CharSequence>?): Builder = apply { this.choices = choices }
-        fun addExtras(extras: android.os.Bundle?): Builder = apply { this.extras = extras }
+            apply { freeForm = allow }
+        fun setChoices(choices: Array<CharSequence>?): Builder = apply { choiceValues = choices }
+        fun addExtras(extras: android.os.Bundle?): Builder = apply { extrasBundle = extras }
 
-        fun build(): RemoteInput = RemoteInput(resultKey, label).also {
-            it.allowFreeFormInput = allowFreeFormInput
-            it.choices = choices
-            it.extras = extras
+        fun build(): RemoteInput = RemoteInput(resultKey, labelText).also {
+            it.allowsFreeForm = freeForm
+            it.choiceList = choiceValues
+            it.extrasBundle = extrasBundle
         }
     }
 

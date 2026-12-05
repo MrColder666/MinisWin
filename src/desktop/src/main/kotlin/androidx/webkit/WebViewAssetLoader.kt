@@ -34,12 +34,12 @@ class WebViewAssetLoader private constructor() {
     fun shouldInterceptRequest(url: Uri?): Any? = null
 
     class Builder {
-        private var domain: String = DEFAULT_DOMAIN
-        private var httpAllowed: Boolean = false
+        private var domainName: String = DEFAULT_DOMAIN
+        private var httpOk: Boolean = false
         private val pathHandlers = mutableListOf<Pair<String, PathHandler>>()
 
-        fun setDomain(domain: String): Builder = apply { this.domain = domain }
-        fun setHttpAllowed(httpAllowed: Boolean): Builder = apply { this.httpAllowed = httpAllowed }
+        fun setDomain(domain: String): Builder = apply { domainName = domain }
+        fun setHttpAllowed(httpAllowed: Boolean): Builder = apply { httpOk = httpAllowed }
         fun addPathHandler(path: String, handler: PathHandler): Builder = apply {
             pathHandlers += path to handler
         }

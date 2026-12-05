@@ -15,8 +15,6 @@ class IconCompat private constructor(
     val bitmap: Bitmap?,
     val resId: Int,
 ) {
-    fun getBitmap(): Bitmap? = bitmap
-    fun getResId(): Int = resId
 
     companion object {
         const val TYPE_BITMAP = 1

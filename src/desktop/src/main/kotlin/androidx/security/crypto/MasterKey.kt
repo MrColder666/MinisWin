@@ -25,13 +25,13 @@ class MasterKey private constructor(
     }
 
     class Builder(private val context: Context, private val keyAlias: String) {
-        private var keyScheme: KeyScheme = KeyScheme.AES256_GCM
+        private var scheme: KeyScheme = KeyScheme.AES256_GCM
 
-        fun setKeyScheme(keyScheme: KeyScheme): Builder = apply { this.keyScheme = keyScheme }
+        fun setKeyScheme(keyScheme: KeyScheme): Builder = apply { scheme = keyScheme }
         fun setUserAuthenticationRequired(required: Boolean): Builder = this
         fun setKeySize(keySize: Int): Builder = this
 
-        fun build(): MasterKey = MasterKey(keyAlias, keyScheme, context)
+        fun build(): MasterKey = MasterKey(keyAlias, scheme, context)
     }
 
     companion object {

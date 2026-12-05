@@ -69,12 +69,16 @@ object DesktopComposeHost {
 }
 
 /** `androidx.activity.OnBackPressedCallback`. */
-abstract class OnBackPressedCallback(var isEnabled: Boolean = true) {
+abstract class OnBackPressedCallback(enabled: Boolean = true) {
+
+    private var enabledState: Boolean = enabled
+
+    val isEnabled: Boolean get() = enabledState
 
     abstract fun handleOnBackPressed()
 
     fun setEnabled(enabled: Boolean) {
-        isEnabled = enabled
+        enabledState = enabled
     }
 
     fun remove() {
