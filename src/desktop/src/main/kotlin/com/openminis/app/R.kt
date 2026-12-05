@@ -1,6 +1,6 @@
 package com.openminis.app
 
-/** Generated from src/android/app/src/main/res/values/strings.xml — ids and default strings. */
+/** Generated from src/android/app/src/main/res/values/*.xml — ids and default strings. */
 object R {
     object string {
         const val app_name = 2131689472
@@ -2461,6 +2461,511 @@ object R {
         const val mcp_dcr_registration_unreadable = 2131691927
         const val mcp_dcr_http_status = 2131691928
         const val mcp_dcr_unreadable = 2131691929
+        const val backup_history_log_omitted = 2131691930
+        const val backup_history_log_show_all = 2131691931
+        const val backup_restore_merge_footer = 2131691932
+        const val backup_restore_creds_restored = 2131691933
+        const val backup_restore_creds_kept = 2131691934
+        const val bg_service_notification_text_completed_no_count = 2131691935
+        const val notif_task_paused_body = 2131691936
+        const val chat_search_in_chat = 2131691937
+        const val chat_search_placeholder = 2131691938
+        const val chat_search_wrapped_first = 2131691939
+        const val chat_search_wrapped_last = 2131691940
+        const val chat_search_previous = 2131691941
+        const val chat_search_next = 2131691942
+        const val chat_search_result_of = 2131691943
+        const val chat_search_no_results = 2131691944
+        const val chat_search_clear = 2131691945
+        const val chat_search_done = 2131691946
+        const val config_audit_summary_header = 2131691947
+        const val config_audit_detail_title = 2131691948
+        const val config_audit_detail_status = 2131691949
+        const val config_audit_detail_changed_by = 2131691950
+        const val config_audit_detail_requested = 2131691951
+        const val config_audit_detail_resolved = 2131691952
+        const val config_audit_detail_note = 2131691953
+        const val config_audit_detail_what_changed = 2131691954
+        const val config_audit_detail_predates = 2131691955
+        const val config_audit_detail_raw = 2131691956
+        const val config_audit_detail_setting = 2131691957
+        const val config_audit_detail_before = 2131691958
+        const val config_audit_detail_after = 2131691959
+        const val config_audit_detail_revert = 2131691960
+        const val config_audit_detail_reverted = 2131691961
+        const val config_audit_revert_undoes = 2131691962
+        const val config_audit_actor_assistant = 2131691963
+        const val config_audit_actor_you = 2131691964
+        const val config_audit_actor_assistant_revert = 2131691965
+        const val config_audit_actor_you_revert = 2131691966
+        const val config_confirm_title_one = 2131691967
+        const val config_confirm_title_many = 2131691968
+        const val config_confirm_cancel = 2131691969
+        const val config_confirm_apply = 2131691970
+        const val config_confirm_reject_all = 2131691971
+        const val config_confirm_risk_destructive = 2131691972
+        const val config_confirm_risk_sensitive = 2131691973
+        const val cfgr_x_and_x_more = 2131691974
+        const val cfgr_x_x = 2131691975
+        const val cfgr_x_x_2 = 2131691976
+        const val cfgr_x_x_unchanged = 2131691977
+        const val cfgr_x_x_x = 2131691978
+        const val cfgr_x_edited_x_x_lines_x_characters_now = 2131691979
+        const val cfgr_x_now_uses_the_environment_variable_x = 2131691980
+        const val cfgr_x_removed_x = 2131691981
+        const val cfgr_x_items = 2131691982
+        const val cfgr_x_pt = 2131691983
+        const val cfgr_x_s = 2131691984
+        const val cfgr_x_tokens = 2131691985
+        const val cfgr_x_cleared = 2131691986
+        const val cfgr_x_new_entry_added = 2131691987
+        const val cfgr_x_unchanged = 2131691988
+        const val cfgr_x_updated_value_hidden = 2131691989
+        const val cfgr_empty = 2131691990
+        const val cfgr_none = 2131691991
+        const val cfgr_settings_object = 2131691992
+        const val cfgr_list_separator = 2131691993
+        const val cfgr_clause_separator = 2131691994
+        const val cfgr_api_key = 2131691995
+        const val cfgr_api_key_from_the_environment_variable_x = 2131691996
+        const val cfgr_api_key_provided_value_hidden = 2131691997
+        const val cfgr_add_custom_model_x_to_x = 2131691998
+        const val cfgr_add_provider_x_x = 2131691999
+        const val cfgr_add_thinking_rule_x_to_x = 2131692000
+        const val cfgr_agent_loop_groups = 2131692001
+        const val cfgr_agent_loop_model_entries = 2131692002
+        const val cfgr_all_models = 2131692003
+        const val cfgr_allow_minis_config = 2131692004
+        const val cfgr_also_on_transient_errors = 2131692005
+        const val cfgr_app_language = 2131692006
+        const val cfgr_append_v1_suffix = 2131692007
+        const val cfgr_applies_to = 2131692008
+        const val cfgr_audio_input = 2131692009
+        const val cfgr_audio_output = 2131692010
+        const val cfgr_auto_focus_input_after_reply = 2131692011
+        const val cfgr_automatic = 2131692012
+        const val cfgr_automatic_system = 2131692013
+        const val cfgr_azure_openai_mode = 2131692014
+        const val cfgr_background_notifications = 2131692015
+        const val cfgr_base_url_x = 2131692016
+        const val cfgr_chinese = 2131692017
+        const val cfgr_container_dns_mode = 2131692018
+        const val cfgr_container_custom_dns_servers = 2131692019
+        const val cfgr_context_limit_tokens = 2131692020
+        const val cfgr_context_window_override_tokens = 2131692021
+        const val cfgr_create_group_x_with_x_models = 2131692022
+        const val cfgr_custom = 2131692023
+        const val cfgr_custom_user_agent = 2131692024
+        const val cfgr_custom_base_url = 2131692025
+        const val cfgr_custom_image = 2131692026
+        const val cfgr_dark = 2131692027
+        const val cfgr_default = 2131692028
+        const val cfgr_default_icon = 2131692029
+        const val cfgr_default_primary_group = 2131692030
+        const val cfgr_default_sub_group = 2131692031
+        const val cfgr_default_thinking_level = 2131692032
+        const val cfgr_delete_custom_model_x = 2131692033
+        const val cfgr_delete_environment_variable_x_its_value_is_remov = 2131692034
+        const val cfgr_delete_group_x_x_models = 2131692035
+        const val cfgr_delete_provider_x_and_its_x_models = 2131692036
+        const val cfgr_delete_thinking_rule_x_from_x = 2131692037
+        const val cfgr_disabled = 2131692038
+        const val cfgr_display_name = 2131692039
+        const val cfgr_enabled = 2131692040
+        const val cfgr_english = 2131692041
+        const val cfgr_enhanced_background_execution = 2131692042
+        const val cfgr_environment_variable_x_x = 2131692043
+        const val cfgr_environment_variables = 2131692044
+        const val cfgr_extra_large = 2131692045
+        const val cfgr_extra_small = 2131692046
+        const val cfgr_fallback_in_order = 2131692047
+        const val cfgr_fallback_policy = 2131692048
+        const val cfgr_group_x_x = 2131692049
+        const val cfgr_hidden = 2131692050
+        const val cfgr_high = 2131692051
+        const val cfgr_image_input = 2131692052
+        const val cfgr_image_output = 2131692053
+        const val cfgr_input_font_size = 2131692054
+        const val cfgr_it_is_also_in_x = 2131692055
+        const val cfgr_keep_screen_awake_during_tasks = 2131692056
+        const val cfgr_llm_models = 2131692057
+        const val cfgr_llm_provider_instances = 2131692058
+        const val cfgr_label = 2131692059
+        const val cfgr_large = 2131692060
+        const val cfgr_light = 2131692061
+        const val cfgr_live_updates_dynamic_island = 2131692062
+        const val cfgr_load_balance = 2131692063
+        const val cfgr_logging_enabled = 2131692064
+        const val cfgr_low = 2131692065
+        const val cfgr_max = 2131692066
+        const val cfgr_max_output_tokens = 2131692067
+        const val cfgr_med = 2131692068
+        const val cfgr_medium = 2131692069
+        const val cfgr_memory_enabled_global_default = 2131692070
+        const val cfgr_message_font_size = 2131692071
+        const val cfgr_modalities_override = 2131692072
+        const val cfgr_model_x_x = 2131692073
+        const val cfgr_model_groups = 2131692074
+        const val cfgr_models = 2131692075
+        const val cfgr_name = 2131692076
+        const val cfgr_new_line = 2131692077
+        const val cfgr_no_api_key_yet = 2131692078
+        const val cfgr_no_limit = 2131692079
+        const val cfgr_not_set = 2131692080
+        const val cfgr_note = 2131692081
+        const val cfgr_off = 2131692082
+        const val cfgr_on = 2131692083
+        const val cfgr_only_when_the_provider_rejects = 2131692084
+        const val cfgr_pdf_input = 2131692085
+        const val cfgr_primary_model_current_session = 2131692086
+        const val cfgr_primary_model_x = 2131692087
+        const val cfgr_privacy_mode = 2131692088
+        const val cfgr_provider_x_x = 2131692089
+        const val cfgr_request_format = 2131692090
+        const val cfgr_request_format_x = 2131692091
+        const val cfgr_return_key_behavior = 2131692092
+        const val cfgr_routing_strategy = 2131692093
+        const val cfgr_send = 2131692094
+        const val cfgr_show_chat_title_pill = 2131692095
+        const val cfgr_shown = 2131692096
+        const val cfgr_small = 2131692097
+        const val cfgr_soul_icon = 2131692098
+        const val cfgr_soul_language_preference = 2131692099
+        const val cfgr_soul_name = 2131692100
+        const val cfgr_soul_personality_body = 2131692101
+        const val cfgr_soul_style = 2131692102
+        const val cfgr_status = 2131692103
+        const val cfgr_system = 2131692104
+        const val cfgr_text_input = 2131692105
+        const val cfgr_text_output = 2131692106
+        const val cfgr_theme = 2131692107
+        const val cfgr_thinking_level_current_session = 2131692108
+        const val cfgr_thinking_rule_x_x = 2131692109
+        const val cfgr_thinking_rules = 2131692110
+        const val cfgr_tool_preview = 2131692111
+        const val cfgr_fold_consecutive_tool_calls = 2131692112
+        const val cfgr_ultra = 2131692113
+        const val cfgr_use_openai_responses_api = 2131692114
+        const val cfgr_video_input = 2131692115
+        const val cfgr_video_output = 2131692116
+        const val cfgr_visibility = 2131692117
+        const val cfgr_xhigh = 2131692118
+        const val cfgr_added_x = 2131692119
+        const val cfgr_confirm_before_stopping = 2131692120
+        const val cfgr_first_is_now_x = 2131692121
+        const val cfgr_group_x = 2131692122
+        const val cfgr_now_empty = 2131692123
+        const val cfgr_order_changed = 2131692124
+        const val cfgr_primary_is_now_x = 2131692125
+        const val cfgr_removed_x = 2131692126
+        const val cfgr_rest_of_the_order_unchanged = 2131692127
+        const val cfgr_unknown_group_x = 2131692128
+        const val cfgr_unknown_model_x = 2131692129
+        const val cfgr_unknown_provider_x = 2131692130
+        const val cfgr_unknown_rule_x = 2131692131
+        const val cfgr_user_interaction_tool_user_ask = 2131692132
+        const val cfgr_question_timeout_minutes = 2131692133
+        const val cfgr_wait_indefinitely = 2131692134
+        const val cfgr_notify_about_questions_in_the_background = 2131692135
+        const val cfgr_browser_use_tool = 2131692136
+        const val cfgr_sub_agents_tool = 2131692137
+        const val cfgr_expand_thinking_while_streaming = 2131692138
+        const val cfgr_speech_volume = 2131692139
+        const val cfgr_show_scheduled_task_count_on_home = 2131692140
+        const val cfgr_update_channel = 2131692141
+        const val cfgr_stable = 2131692142
+        const val cfgr_beta = 2131692143
+        const val cfgr_check_for_updates_automatically = 2131692144
+        const val cfgr_backup_device_name = 2131692145
+        const val cfgr_app_font_size = 2131692146
+        const val cfgr_response_idle_timeout = 2131692147
+        const val cfgr_temperature = 2131692148
+        const val cfgr_top_p = 2131692149
+        const val cfgr_sub_agents = 2131692150
+        const val cfgr_sub_agent_x_x = 2131692151
+        const val cfgr_create_sub_agent_x = 2131692152
+        const val cfgr_model_group_x = 2131692153
+        const val cfgr_delete_sub_agent_x = 2131692154
+        const val cfgr_auto = 2131692155
+        const val cfgr_description = 2131692156
+        const val cfgr_instructions = 2131692157
+        const val cfgr_model_group = 2131692158
+        const val cfgr_reasoning_override = 2131692159
+        const val cfgr_sub_agent_order = 2131692160
+        const val cfgr_unknown_sub_agent_x = 2131692161
+        const val cfgr_auto_grouping = 2131692162
+        const val cfgr_speed = 2131692163
+        const val cfgr_standard = 2131692164
+        const val cfgr_fast = 2131692165
+        const val cfgr_ultrafast = 2131692166
+        const val cfgr_show_hidden_files = 2131692167
+        const val cfgr_network_routing = 2131692168
+        const val cfgr_default_route = 2131692169
+        const val cfgr_route_for_shell = 2131692170
+        const val cfgr_route_for_browser = 2131692171
+        const val cfgr_route_for_mcp = 2131692172
+        const val cfgr_route_for_backup = 2131692173
+        const val cfgr_use_tailscale = 2131692174
+        const val cfgr_device_name = 2131692175
+        const val cfgr_use_subnet_routes = 2131692176
+        const val cfgr_exit_node = 2131692177
+        const val cfgr_exit_node_dns = 2131692178
+        const val cfgr_exit_node_fail_closed = 2131692179
+        const val cfgr_tailscale_login = 2131692180
+        const val cfgr_tailscale_auth_key = 2131692181
+        const val cfgr_sign_out_and_clear = 2131692182
+        const val cfgr_logged_in = 2131692183
+        const val cfgr_signed_out = 2131692184
+        const val cfgr_sign_out_and_delete_the_device_key = 2131692185
+        const val cfgr_no_change = 2131692186
+        const val cfgr_follow_default = 2131692187
+        const val cfgr_direct = 2131692188
+        const val cfgr_none_value = 2131692189
+        const val cfgr_network = 2131692190
+        const val cfgr_proxies = 2131692191
+        const val cfgr_type = 2131692192
+        const val cfgr_server = 2131692193
+        const val cfgr_port = 2131692194
+        const val cfgr_username = 2131692195
+        const val cfgr_password = 2131692196
+        const val cfgr_bypass_hosts = 2131692197
+        const val cfgr_socks5 = 2131692198
+        const val cfgr_http = 2131692199
+        const val cfgr_https = 2131692200
+        const val cfgr_add_x_proxy_x = 2131692201
+        const val cfgr_password_provided_value_hidden = 2131692202
+        const val cfgr_delete_proxy_x_routes_that_used_it_connect_directly = 2131692203
+        const val cfgr_proxy_x_x = 2131692204
+        const val cfgr_scheduled_task_countdown = 2131692205
+        const val cfgr_1_minute_before = 2131692206
+        const val cfgr_5_minutes_before = 2131692207
+        const val cfgr_15_minutes_before = 2131692208
+        const val cfgr_whole_wait = 2131692209
+        const val copy_code_block = 2131692210
+        const val env_var_status_disabled = 2131692211
+        const val env_var_status_duplicate = 2131692212
+        const val env_var_enabled_toggle = 2131692213
+        const val env_var_enabled_footer = 2131692214
+        const val env_var_disabled_highlight = 2131692215
+        const val env_var_action_disable = 2131692216
+        const val env_var_action_enable = 2131692217
+        const val mcp_form_env_disabled_warning = 2131692218
+        const val filebrowser_delete_mount_point_refused = 2131692219
+        const val sessionlist_folder_show_more = 2131692220
+        const val provider_detail_hidden_models_group = 2131692221
+        const val provider_detail_delete_api_model_confirm = 2131692222
+        const val network_title = 2131692223
+        const val network_settings_subtitle = 2131692224
+        const val network_default_route = 2131692225
+        const val network_default_route_footer = 2131692226
+        const val network_default_route_covers = 2131692227
+        const val network_tailscale = 2131692228
+        const val network_tailscale_footer = 2131692229
+        const val network_status = 2131692230
+        const val network_status_starting = 2131692231
+        const val network_status_connected = 2131692232
+        const val network_status_not_logged_in = 2131692233
+        const val network_status_connecting = 2131692234
+        const val network_status_off = 2131692235
+        const val network_login_browser = 2131692236
+        const val network_copy_login_link = 2131692237
+        const val network_login_opening = 2131692238
+        const val network_login_in_browser = 2131692239
+        const val network_login_no_page = 2131692240
+        const val network_login_no_browser = 2131692241
+        const val network_login_auth_key = 2131692242
+        const val network_device_name = 2131692243
+        const val network_device_name_automatic = 2131692244
+        const val network_use_subnet_routes = 2131692245
+        const val network_exit_node = 2131692246
+        const val network_exit_node_none = 2131692247
+        const val network_exit_node_dns = 2131692248
+        const val network_exit_node_fail_closed = 2131692249
+        const val network_exit_node_privacy_footer = 2131692250
+        const val network_peer_offline = 2131692251
+        const val network_devices = 2131692252
+        const val network_sign_out = 2131692253
+        const val network_sign_out_clear_ellipsis = 2131692254
+        const val network_sign_out_clear_title = 2131692255
+        const val network_sign_out_clear = 2131692256
+        const val network_sign_out_clear_message = 2131692257
+        const val network_proxies = 2131692258
+        const val network_proxies_footer = 2131692259
+        const val network_add_proxy = 2131692260
+        const val network_edit_proxy = 2131692261
+        const val network_used_by = 2131692262
+        const val network_scope_shell = 2131692263
+        const val network_scope_browser = 2131692264
+        const val network_scope_mcp = 2131692265
+        const val network_scope_backup = 2131692266
+        const val network_used_by_footer = 2131692267
+        const val network_shell_limits = 2131692268
+        const val network_browser_no_proxy = 2131692269
+        const val network_route_follow_default = 2131692270
+        const val network_route_direct = 2131692271
+        const val network_route_tailscale = 2131692272
+        const val network_proxy_name = 2131692273
+        const val network_proxy_type = 2131692274
+        const val network_proxy_server = 2131692275
+        const val network_proxy_port = 2131692276
+        const val network_proxy_authentication = 2131692277
+        const val network_proxy_username = 2131692278
+        const val network_proxy_password = 2131692279
+        const val network_proxy_bypass = 2131692280
+        const val network_proxy_bypass_footer = 2131692281
+        const val network_proxy_test = 2131692282
+        const val network_proxy_test_ok = 2131692283
+        const val network_proxy_delete = 2131692284
+        const val network_cancel = 2131692285
+        const val network_save = 2131692286
+        const val network_auth_key = 2131692287
+        const val network_auth_key_footer = 2131692288
+        const val network_log_in = 2131692289
+        const val network_provider_route = 2131692290
+        const val network_provider_route_footer = 2131692291
+        const val network_restore_direct = 2131692292
+        const val network_restore_direct_footer = 2131692293
+        const val network_paused_title = 2131692294
+        const val network_paused_message = 2131692295
+        const val network_turn_back_on = 2131692296
+        const val network_diagnostics = 2131692297
+        const val network_diagnostics_footer = 2131692298
+        const val network_diagnostics_running = 2131692299
+        const val network_diagnostics_copy = 2131692300
+        const val network_copied = 2131692301
+        const val network_entry_note = 2131692302
+        const val network_routing_title = 2131692303
+        const val network_container_dns = 2131692304
+        const val network_add_providers = 2131692305
+        const val network_route = 2131692306
+        const val network_add = 2131692307
+        const val network_providers_unlisted_footer = 2131692308
+        const val network_alert_proxy_title = 2131692309
+        const val network_alert_tailscale_title = 2131692310
+        const val network_alert_banner_body = 2131692311
+        const val network_alert_note = 2131692312
+        const val network_alert_dismiss = 2131692313
+        const val network_alert_keeps_failing = 2131692314
+        const val network_stop_using_proxy = 2131692315
+        const val network_stop_using_proxy_footer = 2131692316
+        const val network_proxy_not_in_use = 2131692317
+        const val network_tailscale_failing_footer = 2131692318
+        const val network_reason_timeout = 2131692319
+        const val network_reason_dns = 2131692320
+        const val network_reason_refused = 2131692321
+        const val network_reason_unreachable = 2131692322
+        const val network_reason_proxy_auth = 2131692323
+        const val network_reason_tls = 2131692324
+        const val network_reason_closed = 2131692325
+        const val network_reason_other = 2131692326
+        const val network_badge_not_connected = 2131692327
+        const val network_badge_unavailable = 2131692328
+        const val network_badge_awaiting_approval = 2131692329
+        const val network_badge_available = 2131692330
+        const val picker_unavailable = 2131692331
+        const val retry_badge_a11y = 2131692332
+        const val retry_sheet_title = 2131692333
+        const val retry_sheet_subtitle = 2131692334
+        const val retry_sheet_empty = 2131692335
+        const val retry_record_title = 2131692336
+        const val retry_record_error = 2131692337
+        const val retry_record_model = 2131692338
+        const val retry_record_endpoint = 2131692339
+        const val retry_record_delay = 2131692340
+        const val retry_record_switched = 2131692341
+        const val sched_pill_running = 2131692342
+        const val sched_pill_waiting = 2131692343
+        const val sched_pill_run_now = 2131692344
+        const val sched_pill_hide = 2131692345
+        const val sched_pill_cancel_all = 2131692346
+        const val sched_pill_cancel_all_title = 2131692347
+        const val sched_pill_cancel_all_confirm = 2131692348
+        const val sched_pill_not_now = 2131692349
+        const val sched_pill_cancel_all_message = 2131692350
+        const val sched_pill_a11y_title = 2131692351
+        const val sched_pill_a11y_running = 2131692352
+        const val sched_pill_a11y_waiting = 2131692353
+        const val sched_pill_a11y_upcoming_left = 2131692354
+        const val sched_pill_a11y_upcoming = 2131692355
+        const val sched_pill_a11y_run_of = 2131692356
+        const val sched_pill_a11y_run = 2131692357
+        const val sched_pill_a11y_next_in = 2131692358
+        const val sched_pill_a11y_more = 2131692359
+        const val sched_pill_a11y_hint = 2131692360
+        const val sessionlist_folder_matching_chats = 2131692361
+        const val sessionlist_folder_matches_hidden = 2131692362
+        const val terminal_copy_all = 2131692363
+        const val terminal_copied_all = 2131692364
+        const val thinking_show_full = 2131692365
+        const val thinking_full_title = 2131692366
+        const val thinking_full_char_count = 2131692367
+        const val thinking_full_load_more = 2131692368
+        const val thinking_full_copy_failed = 2131692369
+        const val tool_fold_setting_title = 2131692370
+        const val tool_fold_section = 2131692371
+        const val tool_fold_setting_footer = 2131692372
+        const val tool_fold_ran_n_tools = 2131692373
+        const val tool_fold_n_failed = 2131692374
+        const val tool_fold_n_cancelled = 2131692375
+        const val tool_fold_expand_hint = 2131692376
+        const val tool_fold_collapse_hint = 2131692377
+        const val usage_range_today = 2131692378
+        const val usage_range_7d = 2131692379
+        const val usage_range_30d = 2131692380
+        const val usage_range_all = 2131692381
+        const val usage_range_caption_fmt = 2131692382
+        const val usage_total_tokens = 2131692383
+        const val usage_non_cached_fmt = 2131692384
+        const val usage_daily_avg_fmt = 2131692385
+        const val usage_active_days_fmt = 2131692386
+        const val usage_seg_input = 2131692387
+        const val usage_seg_cache_write = 2131692388
+        const val usage_seg_cache_read = 2131692389
+        const val usage_seg_output = 2131692390
+        const val usage_cache_hit = 2131692391
+        const val usage_cache_basis_fmt = 2131692392
+        const val usage_trend = 2131692393
+        const val usage_trend_peak_fmt = 2131692394
+        const val usage_today_short = 2131692395
+        const val usage_a11y_chart_fmt = 2131692396
+        const val usage_dim_provider = 2131692397
+        const val usage_dim_model = 2131692398
+        const val usage_merge_models = 2131692399
+        const val usage_other_fmt = 2131692400
+        const val usage_removed_instances = 2131692401
+        const val usage_instance_unknown = 2131692402
+        const val usage_unknown_provider = 2131692403
+        const val usage_unknown_model = 2131692404
+        const val usage_raw_ids_fmt = 2131692405
+        const val usage_detail_fresh_input = 2131692406
+        const val usage_empty_all = 2131692407
+        const val usage_empty_range = 2131692408
+        const val usage_show_all = 2131692409
+        const val usage_error = 2131692410
+        const val usage_retry = 2131692411
+        const val usage_note_retained = 2131692412
+        const val usage_note_background = 2131692413
+    }
+
+    object plurals {
+        const val bg_service_sessions = 2131693568
+        const val storage_batch_clear_title = 2131693569
+        const val storage_batch_clear_result = 2131693570
+        const val storage_batch_delete_result = 2131693571
+        const val settings_scheduled_countdown_minutes = 2131693572
+        const val chat_stop_choice_subagents = 2131693573
+        const val chat_stop_choice_subagents_queued = 2131693574
+        const val chat_stop_choice_scheduled = 2131693575
+        const val chat_delete_from_here_dialog_body = 2131693576
+        const val model_picker_show_models = 2131693577
+        const val model_picker_models_count = 2131693578
+        const val subagent_detail_tool_calls = 2131693579
+        const val subagent_detail_turns = 2131693580
+        const val usage_n_models = 2131693581
+        const val usage_n_providers = 2131693582
+    }
+
+    object array {
     }
 
     val strings: Map<Int, String> = mapOf(
@@ -4922,5 +5427,510 @@ object R {
         2131691927 to "The registration response could not be read.",
         2131691928 to "%1\$s returned HTTP %2\$d.",
         2131691929 to "%1\$s returned data that could not be read.",
+        2131691930 to "Earlier lines omitted: %1\$d",
+        2131691931 to "Show all (%1\$d lines)",
+        2131691932 to "Restore merges the backup into this device. When an item exists in both — a provider, a model\\'s settings or a model group with the same name — the backup\\'s version is used, even if the one on this device is newer. That includes API keys; an account signed in on this device is kept unless its sign-in has expired. Nothing that exists only on this device is deleted.",
+        2131691933 to "Credentials were restored for %1\$d provider(s) from the backup. The backup\\'s API keys replace the ones on this device; an account signed in on this device is kept unless its sign-in had expired.",
+        2131691934 to "No credentials were changed: the API keys on this device already match the backup, and accounts signed in here were kept because their sign-in is not marked as expired.",
+        2131691935 to "Completed in %1\$s",
+        2131691936 to "Task paused. Open the session to continue.",
+        2131691937 to "Search in Chat",
+        2131691938 to "Search this chat",
+        2131691939 to "Wrapped to the first result",
+        2131691940 to "Wrapped to the last result",
+        2131691941 to "Previous Result",
+        2131691942 to "Next Result",
+        2131691943 to "Result %1\$d of %2\$d",
+        2131691944 to "No results",
+        2131691945 to "Clear",
+        2131691946 to "Done",
+        2131691947 to "Summary of approved changes",
+        2131691948 to "Change Details",
+        2131691949 to "Status",
+        2131691950 to "Changed by",
+        2131691951 to "Requested",
+        2131691952 to "Resolved",
+        2131691953 to "Note from the assistant",
+        2131691954 to "What changed",
+        2131691955 to "This record predates readable descriptions, so only the raw change is shown.",
+        2131691956 to "Raw change",
+        2131691957 to "Setting",
+        2131691958 to "Before",
+        2131691959 to "After",
+        2131691960 to "Revert This Change",
+        2131691961 to "Reverted",
+        2131691962 to "This undoes:",
+        2131691963 to "Assistant",
+        2131691964 to "You",
+        2131691965 to "Assistant (revert)",
+        2131691966 to "You (revert)",
+        2131691967 to "Confirm change",
+        2131691968 to "Confirm %1\$d changes",
+        2131691969 to "Cancel",
+        2131691970 to "Apply",
+        2131691971 to "Reject All",
+        2131691972 to "This may affect later tool calls.",
+        2131691973 to "Reversible, but worth a quick look.",
+        2131691974 to "%1\$s and %2\$s more",
+        2131691975 to "%1\$s ×%2\$s",
+        2131691976 to "%1\$s: %2\$s",
+        2131691977 to "%1\$s: %2\$s (unchanged)",
+        2131691978 to "%1\$s: %2\$s → %3\$s",
+        2131691979 to "%1\$s: edited (+%2\$s / −%3\$s lines, %4\$s characters now)",
+        2131691980 to "%1\$s: now uses the environment variable \$%2\$s",
+        2131691981 to "%1\$s: removed %2\$s",
+        2131691982 to "%1\$s items",
+        2131691983 to "%1\$s pt",
+        2131691984 to "%1\$s s",
+        2131691985 to "%1\$s tokens",
+        2131691986 to "%1\$s: cleared",
+        2131691987 to "%1\$s: new entry added",
+        2131691988 to "%1\$s: unchanged",
+        2131691989 to "%1\$s: updated (value hidden)",
+        2131691990 to "(empty)",
+        2131691991 to "(none)",
+        2131691992 to "(settings object)",
+        2131691993 to "\", \"",
+        2131691994 to "\"; \"",
+        2131691995 to "API Key",
+        2131691996 to "API key from the environment variable \$%1\$s",
+        2131691997 to "API key provided (value hidden)",
+        2131691998 to "Add custom model %1\$s to “%2\$s”",
+        2131691999 to "Add provider “%1\$s” (%2\$s)",
+        2131692000 to "Add thinking rule “%1\$s” to “%2\$s”",
+        2131692001 to "Agent loop groups",
+        2131692002 to "Agent loop model entries",
+        2131692003 to "All models",
+        2131692004 to "Allow minis-config",
+        2131692005 to "Also on transient errors",
+        2131692006 to "App language",
+        2131692007 to "Append /v1 suffix",
+        2131692008 to "Applies to",
+        2131692009 to "Audio input",
+        2131692010 to "Audio output",
+        2131692011 to "Auto-focus input after reply",
+        2131692012 to "Automatic",
+        2131692013 to "Automatic (system)",
+        2131692014 to "Azure OpenAI mode",
+        2131692015 to "Background notifications",
+        2131692016 to "Base URL: %1\$s",
+        2131692017 to "Chinese",
+        2131692018 to "Container DNS mode",
+        2131692019 to "Container custom DNS servers",
+        2131692020 to "Context limit (tokens)",
+        2131692021 to "Context window override (tokens)",
+        2131692022 to "Create group “%1\$s” with %2\$s models",
+        2131692023 to "Custom",
+        2131692024 to "Custom User-Agent",
+        2131692025 to "Custom base URL",
+        2131692026 to "Custom image",
+        2131692027 to "Dark",
+        2131692028 to "Default",
+        2131692029 to "Default icon",
+        2131692030 to "Default primary group",
+        2131692031 to "Default sub group",
+        2131692032 to "Default thinking level",
+        2131692033 to "Delete custom model %1\$s",
+        2131692034 to "Delete environment variable \$%1\$s (its value is removed from Keychain)",
+        2131692035 to "Delete group “%1\$s” (%2\$s models)",
+        2131692036 to "Delete provider “%1\$s” and its %2\$s models",
+        2131692037 to "Delete thinking rule “%1\$s” from “%2\$s”",
+        2131692038 to "Disabled",
+        2131692039 to "Display name",
+        2131692040 to "Enabled",
+        2131692041 to "English",
+        2131692042 to "Enhanced background execution",
+        2131692043 to "Environment variable \$%1\$s – %2\$s",
+        2131692044 to "Environment variables",
+        2131692045 to "Extra large",
+        2131692046 to "Extra small",
+        2131692047 to "Fallback (in order)",
+        2131692048 to "Fallback policy",
+        2131692049 to "Group “%1\$s” – %2\$s",
+        2131692050 to "Hidden",
+        2131692051 to "High",
+        2131692052 to "Image input",
+        2131692053 to "Image output",
+        2131692054 to "Input font size",
+        2131692055 to "It is also in: %1\$s",
+        2131692056 to "Keep screen awake during tasks",
+        2131692057 to "LLM models",
+        2131692058 to "LLM provider instances",
+        2131692059 to "Label",
+        2131692060 to "Large",
+        2131692061 to "Light",
+        2131692062 to "Live Updates (dynamic island)",
+        2131692063 to "Load balance",
+        2131692064 to "Logging enabled",
+        2131692065 to "Low",
+        2131692066 to "Max",
+        2131692067 to "Max output tokens",
+        2131692068 to "Med",
+        2131692069 to "Medium",
+        2131692070 to "Memory enabled (global default)",
+        2131692071 to "Message font size",
+        2131692072 to "Modalities override",
+        2131692073 to "Model %1\$s – %2\$s",
+        2131692074 to "Model groups",
+        2131692075 to "Models",
+        2131692076 to "Name",
+        2131692077 to "New line",
+        2131692078 to "No API key yet",
+        2131692079 to "No limit",
+        2131692080 to "Not set",
+        2131692081 to "Note",
+        2131692082 to "Off",
+        2131692083 to "On",
+        2131692084 to "Only when the provider rejects",
+        2131692085 to "PDF input",
+        2131692086 to "Primary model (current session)",
+        2131692087 to "Primary model: %1\$s",
+        2131692088 to "Privacy Mode",
+        2131692089 to "Provider “%1\$s” – %2\$s",
+        2131692090 to "Request format",
+        2131692091 to "Request format: %1\$s",
+        2131692092 to "Return key behavior",
+        2131692093 to "Routing strategy",
+        2131692094 to "Send",
+        2131692095 to "Show chat title pill",
+        2131692096 to "Shown",
+        2131692097 to "Small",
+        2131692098 to "Soul icon",
+        2131692099 to "Soul language preference",
+        2131692100 to "Soul name",
+        2131692101 to "Soul personality body",
+        2131692102 to "Soul style",
+        2131692103 to "Status",
+        2131692104 to "System",
+        2131692105 to "Text input",
+        2131692106 to "Text output",
+        2131692107 to "Theme",
+        2131692108 to "Thinking level (current session)",
+        2131692109 to "Thinking rule “%1\$s” – %2\$s",
+        2131692110 to "Thinking rules",
+        2131692111 to "Tool preview",
+        2131692112 to "Fold Consecutive Tool Calls",
+        2131692113 to "Ultra",
+        2131692114 to "Use OpenAI Responses API",
+        2131692115 to "Video input",
+        2131692116 to "Video output",
+        2131692117 to "Visibility",
+        2131692118 to "XHigh",
+        2131692119 to "added %1\$s",
+        2131692120 to "Confirm before stopping",
+        2131692121 to "first is now %1\$s",
+        2131692122 to "group “%1\$s”",
+        2131692123 to "now empty",
+        2131692124 to "order changed",
+        2131692125 to "primary is now %1\$s",
+        2131692126 to "removed %1\$s",
+        2131692127 to "rest of the order unchanged",
+        2131692128 to "unknown group %1\$s",
+        2131692129 to "unknown model %1\$s",
+        2131692130 to "unknown provider %1\$s",
+        2131692131 to "unknown rule %1\$s",
+        2131692132 to "User interaction tool (user_ask)",
+        2131692133 to "Question timeout (minutes)",
+        2131692134 to "Wait indefinitely",
+        2131692135 to "Notify about questions in the background",
+        2131692136 to "Browser Use tool",
+        2131692137 to "Sub Agents tool",
+        2131692138 to "Expand Thinking While Streaming",
+        2131692139 to "Speech volume",
+        2131692140 to "Show scheduled task count on Home",
+        2131692141 to "Update channel",
+        2131692142 to "Stable",
+        2131692143 to "Beta",
+        2131692144 to "Check for updates automatically",
+        2131692145 to "Backup device name",
+        2131692146 to "App font size",
+        2131692147 to "Response idle timeout",
+        2131692148 to "Temperature",
+        2131692149 to "Top P",
+        2131692150 to "Sub agents",
+        2131692151 to "Sub agent “%1\$s” – %2\$s",
+        2131692152 to "Create sub agent “%1\$s”",
+        2131692153 to "Model group: %1\$s",
+        2131692154 to "Delete sub agent “%1\$s”",
+        2131692155 to "Auto",
+        2131692156 to "Description",
+        2131692157 to "Instructions",
+        2131692158 to "Model group",
+        2131692159 to "Reasoning override",
+        2131692160 to "Sub agent order",
+        2131692161 to "unknown sub agent %1\$s",
+        2131692162 to "Auto-Grouping",
+        2131692163 to "Speed",
+        2131692164 to "Standard",
+        2131692165 to "Fast",
+        2131692166 to "Ultrafast",
+        2131692167 to "Show Hidden Files",
+        2131692168 to "Network Routing",
+        2131692169 to "Default Route",
+        2131692170 to "Route for Shell",
+        2131692171 to "Route for Browser",
+        2131692172 to "Route for MCP",
+        2131692173 to "Route for Backup",
+        2131692174 to "Use Tailscale",
+        2131692175 to "Device Name",
+        2131692176 to "Use Subnet Routes",
+        2131692177 to "Exit Node",
+        2131692178 to "Exit Node DNS",
+        2131692179 to "Block Shell Traffic When the Exit Node Is Unreachable",
+        2131692180 to "Tailscale login",
+        2131692181 to "Tailscale auth key",
+        2131692182 to "Sign Out and Clear",
+        2131692183 to "Logged in",
+        2131692184 to "Signed out",
+        2131692185 to "Sign out and delete the device key",
+        2131692186 to "No change",
+        2131692187 to "Follow Default",
+        2131692188 to "Direct",
+        2131692189 to "None",
+        2131692190 to "Network",
+        2131692191 to "Proxies",
+        2131692192 to "Type",
+        2131692193 to "Server",
+        2131692194 to "Port",
+        2131692195 to "Username",
+        2131692196 to "Password",
+        2131692197 to "Bypass Hosts",
+        2131692198 to "SOCKS5",
+        2131692199 to "HTTP",
+        2131692200 to "HTTPS",
+        2131692201 to "Add %1\$s proxy %2\$s",
+        2131692202 to "Password provided (value hidden)",
+        2131692203 to "Delete proxy “%1\$s”; routes that used it connect directly",
+        2131692204 to "Proxy “%1\$s” – %2\$s",
+        2131692205 to "Scheduled task countdown",
+        2131692206 to "1 minute before",
+        2131692207 to "5 minutes before",
+        2131692208 to "15 minutes before",
+        2131692209 to "Whole wait",
+        2131692210 to "Copy code",
+        2131692211 to "Disabled",
+        2131692212 to "Duplicate name",
+        2131692213 to "Enabled",
+        2131692214 to "When off, the variable keeps its value and note but is not passed to shells, terminals or MCP servers.",
+        2131692215 to "This variable is disabled. Turn it on to make it available again.",
+        2131692216 to "Disable",
+        2131692217 to "Enable",
+        2131692218 to "%1\$s is disabled and will be passed as an empty value.",
+        2131692219 to "\\\"%1\$s\\\" is a folder Minis mounts here, so it can\\'t be deleted from the file browser. Nothing was deleted. To remove an external folder, use Settings › Mount External Folders.",
+        2131692220 to "Show %1\$d more (%2\$d left)",
+        2131692221 to "Hidden models (%1\$d)",
+        2131692222 to "Delete \\\"%1\$s\\\"? If the provider lists it again, refreshing the model list may bring it back.",
+        2131692223 to "Network",
+        2131692224 to "Tailscale, proxies and routes",
+        2131692225 to "Default Route",
+        2131692226 to "Used by every part of the app set to “Follow Default”. Addresses in your tailnet always go through Tailscale while it is on, whatever the route.",
+        2131692227 to "The app’s own requests use it too: update checks, skill downloads, voice, weather and images in chats. A provider’s model list, usage and sign-in follow that provider’s route. Mirror speed tests always connect directly, to measure this network itself.",
+        2131692228 to "Tailscale",
+        2131692229 to "Runs inside Minis, without a VPN profile: only Minis\\'s own connections can reach your tailnet, and only while Minis is running. “Use Subnet Routes” lets addresses that other devices share (such as a home network) go through Tailscale.",
+        2131692230 to "Status",
+        2131692231 to "Starting…",
+        2131692232 to "Connected",
+        2131692233 to "Not Logged In",
+        2131692234 to "Connecting…",
+        2131692235 to "Off",
+        2131692236 to "Log In with Browser",
+        2131692237 to "Copy Login Link",
+        2131692238 to "Opening the sign-in page…",
+        2131692239 to "Finish signing in in the browser. Minis comes back by itself.",
+        2131692240 to "Tailscale did not return a sign-in page. Check the connection and try again.",
+        2131692241 to "No browser could open the sign-in page. Copy the link and open it in a browser.",
+        2131692242 to "Log In with Auth Key",
+        2131692243 to "Device Name",
+        2131692244 to "Automatic",
+        2131692245 to "Use Subnet Routes",
+        2131692246 to "Exit Node",
+        2131692247 to "None",
+        2131692248 to "Exit Node DNS",
+        2131692249 to "Block Shell Traffic If Unreachable",
+        2131692250 to "Exit Node DNS: the shell looks names up through the exit node too. Off: it asks this device’s own DNS server, which sees the names and your real network, but DNS that only works on this device (a VPN app’s, a company’s) keeps working. Tailnet names always resolve through Tailscale.\\nBlock Shell Traffic If Unreachable: a shell connection that cannot go through Tailscale fails instead of going out directly from your real address.",
+        2131692251 to "%1\$s (offline)",
+        2131692252 to "Devices",
+        2131692253 to "Sign Out",
+        2131692254 to "Sign Out and Clear…",
+        2131692255 to "Sign out and remove this device from Tailscale?",
+        2131692256 to "Sign Out and Clear",
+        2131692257 to "The device key is deleted. Turning Tailscale on again adds this device as a new machine.",
+        2131692258 to "Proxies",
+        2131692259 to "HTTP, HTTPS or SOCKS5 proxies. Passwords are encrypted with the Android Keystore.",
+        2131692260 to "Add Proxy",
+        2131692261 to "Edit Proxy",
+        2131692262 to "Used By",
+        2131692263 to "Shell",
+        2131692264 to "Browser",
+        2131692265 to "MCP",
+        2131692266 to "Backup",
+        2131692267 to "Shell: a change reaches open shells from their next command; a program already running keeps the settings it started with. Backup: WebDAV, S3, SFTP and FTP servers follow this route; SMB servers always connect directly. MCP: HTTP MCP servers and MCP sign-in follow it; stdio servers run on this device and are not affected.",
+        2131692268 to "Shell: TCP and UDP connections and DNS follow the route (shells opened before a change keep the old one until restarted). Ping and connections from your tailnet into the shell are not supported.",
+        2131692269 to "This device\\'s WebView cannot use a proxy, so the browser connects directly.",
+        2131692270 to "Follow Default",
+        2131692271 to "Direct",
+        2131692272 to "Tailscale",
+        2131692273 to "Name (optional)",
+        2131692274 to "Type",
+        2131692275 to "Server",
+        2131692276 to "Port",
+        2131692277 to "Authentication",
+        2131692278 to "Username",
+        2131692279 to "Password",
+        2131692280 to "Bypass",
+        2131692281 to "These hosts connect directly. Separate entries with commas or new lines; “*.example.com” also matches subdomains. Local addresses always bypass the proxy.",
+        2131692282 to "Test Connection",
+        2131692283 to "Connected in %1\$d ms",
+        2131692284 to "Delete Proxy",
+        2131692285 to "Cancel",
+        2131692286 to "Save",
+        2131692287 to "Auth Key",
+        2131692288 to "Create an auth key in the Tailscale admin console under Settings > Keys. It is used once to add this device and is not stored.",
+        2131692289 to "Log In",
+        2131692290 to "Network",
+        2131692291 to "How this provider\\'s requests connect. Set up Tailscale and proxies in Settings > Network.",
+        2131692292 to "Restore Direct Connections",
+        2131692293 to "Turns Tailscale and every proxy route off at once, without a restart: all of Minis connects as if nothing here were set. Your settings are kept.",
+        2131692294 to "Network settings are off",
+        2131692295 to "Every connection is direct. Turn them back on to use Tailscale and your proxies again.",
+        2131692296 to "Turn Back On",
+        2131692297 to "Network Diagnostics",
+        2131692298 to "Checks each step a connection takes and says where it fails. The result contains no passwords or keys.",
+        2131692299 to "Checking…",
+        2131692300 to "Copy Result",
+        2131692301 to "Copied",
+        2131692302 to "Minis listens on 127.0.0.1 for its own connections. Other apps on this device can reach that port but cannot use it without a password that changes every time Minis starts.",
+        2131692303 to "Network Routing",
+        2131692304 to "Shell Container DNS",
+        2131692305 to "Add Providers",
+        2131692306 to "Route",
+        2131692307 to "Add",
+        2131692308 to "Providers not listed here follow the Default Route, which is Direct unless you change it. A provider\\'s route can also be set on its page in Settings > Providers.",
+        2131692309 to "Proxy “%1\$s” keeps failing",
+        2131692310 to "Tailscale keeps failing",
+        2131692311 to "%1\$d connections in a row failed (%2\$s). Tap to choose whether to keep using it.",
+        2131692312 to "%1\$d connections in a row failed (%2\$s).",
+        2131692313 to "Dismiss",
+        2131692314 to "Keeps failing",
+        2131692315 to "Stop Using This Proxy",
+        2131692316 to "Everything routed through this proxy connects directly instead. The proxy stays in the list; choose it as a route again to use it.",
+        2131692317 to "Nothing is routed through this proxy any more.",
+        2131692318 to "Turn Tailscale off above to connect directly again, or keep it on and Minis keeps trying.",
+        2131692319 to "timed out",
+        2131692320 to "server name not found",
+        2131692321 to "connection refused",
+        2131692322 to "server unreachable",
+        2131692323 to "username or password rejected",
+        2131692324 to "secure connection failed",
+        2131692325 to "connection closed",
+        2131692326 to "connection failed",
+        2131692327 to "Not Connected",
+        2131692328 to "Unavailable",
+        2131692329 to "Awaiting Approval",
+        2131692330 to "Available",
+        2131692331 to "This device has no system file picker.",
+        2131692332 to "Retrying, attempt %1\$d of %2\$d. Tap to see the retries.",
+        2131692333 to "Automatic retries",
+        2131692334 to "Requests retried during this task. The list is cleared when the reply ends.",
+        2131692335 to "No retries in this task.",
+        2131692336 to "Retry %1\$d of %2\$d",
+        2131692337 to "Error: %1\$s",
+        2131692338 to "Model: %1\$s",
+        2131692339 to "Endpoint: %1\$s",
+        2131692340 to "Waited %1\$d s before retrying",
+        2131692341 to "Different model from the previous retry",
+        2131692342 to "Running",
+        2131692343 to "Waiting",
+        2131692344 to "Run Now",
+        2131692345 to "Hide This Countdown",
+        2131692346 to "Cancel All Scheduled Tasks",
+        2131692347 to "Cancel all scheduled tasks?",
+        2131692348 to "Cancel All",
+        2131692349 to "Not Now",
+        2131692350 to "Every task still planned in this conversation will be cancelled.",
+        2131692351 to "Upcoming scheduled task",
+        2131692352 to "Run in progress",
+        2131692353 to "Waiting for another task to finish",
+        2131692354 to "Upcoming run · %1\$d left",
+        2131692355 to "Upcoming run",
+        2131692356 to "Run %1\$d of %2\$d",
+        2131692357 to "Run %1\$d",
+        2131692358 to "Next run in %1\$s",
+        2131692359 to "+%1\$d more",
+        2131692360 to "Opens the task details",
+        2131692361 to "%1\$d matching chats",
+        2131692362 to "%1\$d matches hidden",
+        2131692363 to "Copy All",
+        2131692364 to "Copied",
+        2131692365 to "Show full thinking",
+        2131692366 to "Full Thinking",
+        2131692367 to "%1\$s characters",
+        2131692368 to "Load more",
+        2131692369 to "Too long to copy",
+        2131692370 to "Fold Consecutive Tool Calls",
+        2131692371 to "Tool Calls",
+        2131692372 to "Consecutive tool calls are shown as one line. Tap it to see each call.",
+        2131692373 to "Ran %1\$d tools",
+        2131692374 to "%1\$d failed",
+        2131692375 to "%1\$d cancelled",
+        2131692376 to "Shows each tool call",
+        2131692377 to "Hides the tool calls",
+        2131692378 to "Today",
+        2131692379 to "7 Days",
+        2131692380 to "30 Days",
+        2131692381 to "All",
+        2131692382 to "%1\$s · local time",
+        2131692383 to "Total tokens (incl. cache)",
+        2131692384 to "Excl. cache reads %1\$s",
+        2131692385 to "Daily avg %1\$s",
+        2131692386 to "Active %1\$d/%2\$d days",
+        2131692387 to "Input",
+        2131692388 to "Cache write",
+        2131692389 to "Cache read",
+        2131692390 to "Output",
+        2131692391 to "Cache hit rate",
+        2131692392 to "Based on %1\$s of input",
+        2131692393 to "Trend",
+        2131692394 to "Peak %1\$s",
+        2131692395 to "Today",
+        2131692396 to "Usage chart. Total %1\$s tokens, highest %2\$s on %3\$s",
+        2131692397 to "Providers",
+        2131692398 to "Models",
+        2131692399 to "Merge same model",
+        2131692400 to "Other (%1\$d)",
+        2131692401 to "Removed instances",
+        2131692402 to "Instance not recorded",
+        2131692403 to "Unknown",
+        2131692404 to "Unknown model",
+        2131692405 to "Raw IDs: %1\$s",
+        2131692406 to "Fresh input",
+        2131692407 to "No usage data yet. Token usage shows up here after you chat.",
+        2131692408 to "No usage in this period",
+        2131692409 to "Show all time",
+        2131692410 to "Couldn\\'t read usage",
+        2131692411 to "Retry",
+        2131692412 to "Based on the chats you still have; deleted chats are not counted.",
+        2131692413 to "Excludes background calls such as title generation and context compaction.",
+    )
+
+    val pluralsMap: Map<Int, List<String>> = mapOf(
+        2131693568 to listOf("%d session", "%d sessions"),
+        2131693569 to listOf("Clear files of %d session?", "Clear files of %d sessions?"),
+        2131693570 to listOf("Cleared files of %1\$d session, freed %2\$s", "Cleared files of %1\$d sessions, freed %2\$s"),
+        2131693571 to listOf("Deleted %1\$d conversation, freed %2\$s", "Deleted %1\$d conversations, freed %2\$s"),
+        2131693572 to listOf("%d minute before", "%d minutes before"),
+        2131693573 to listOf("%d sub agent running", "%d sub agents running"),
+        2131693574 to listOf("%d sub agent waiting to start", "%d sub agents waiting to start"),
+        2131693575 to listOf("%d scheduled task still due (including repeats and chains)", "%d scheduled tasks still due (including repeats and chains)"),
+        2131693576 to listOf("This message and everything after it will be deleted. %d message in total. This cannot be undone.", "This message and everything after it will be deleted. %d messages in total. This cannot be undone."),
+        2131693577 to listOf("Show %d model", "Show %d models"),
+        2131693578 to listOf("%d model", "%d models"),
+        2131693579 to listOf("%1\$d tool call", "%1\$d tool calls"),
+        2131693580 to listOf("%1\$d turn", "%1\$d turns"),
+        2131693581 to listOf("%1\$d model", "%1\$d models"),
+        2131693582 to listOf("%1\$d provider", "%1\$d providers"),
+    )
+
+    val arraysMap: Map<Int, List<String>> = mapOf(
     )
 }
