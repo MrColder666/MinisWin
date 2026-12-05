@@ -18,7 +18,7 @@ class Uri private constructor(private val raw: String) {
 
     /** Android declares this nullable; upstream dereferences it directly. */
     val lastPathSegment: String
-        get() = path?.trimEnd('/')?.substringAfterLast('/')?.takeIf { it.isNotEmpty() }
+        get() = (path?.trimEnd('/')?.substringAfterLast('/')?.takeIf { it.isNotEmpty() }).orEmpty()
 
     /** `getPathSegments()`: the decoded path split on '/', without empty segments. */
     val pathSegments: List<String>

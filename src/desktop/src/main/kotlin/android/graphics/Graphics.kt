@@ -508,6 +508,33 @@ class FontMetrics(
     val bottom: Float = 0f,
 )
 
+/**
+ * `android.graphics.SweepGradient`.
+ *
+ * Compose Desktop's `Shader` is a final Skia-backed class, so an Android-style
+ * gradient object cannot be one. The sweep the loading comet needs is a Compose
+ * brush anyway (the draw calls take a `Brush`), so the construction returns one,
+ * centred on the caller's pivot. `:syncUpstream` rewrites the one pair of lines
+ * that also set a shader matrix (see the sweep-gradient rewrite).
+ */
+@Suppress("FunctionName")
+fun SweepGradient(
+    cx: Float,
+    cy: Float,
+    colors: IntArray,
+    positions: FloatArray? = null,
+): androidx.compose.ui.graphics.Brush {
+    val last = (colors.size - 1).coerceAtLeast(1)
+    val stops = colors.mapIndexed { index, color ->
+        val stop = positions?.getOrNull(index) ?: (index.toFloat() / last)
+        stop to androidx.compose.ui.graphics.Color(color)
+    }
+    return androidx.compose.ui.graphics.Brush.sweepGradient(
+        *stops.toTypedArray(),
+        center = androidx.compose.ui.geometry.Offset(cx, cy),
+    )
+}
+
 sealed class MaskFilter
 
 class BlurMaskFilter(val radius: Float, val style: Blur) : MaskFilter() {

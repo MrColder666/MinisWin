@@ -10,16 +10,18 @@ open class LoudnessEnhancer(audioSession: Int) {
     private var targetGain = 0
     private var enabledFlag = false
 
-    @get:JvmName("loudnessIsEnabled")
-    @set:JvmName("loudnessSetIsEnabled")
     open var isEnabled: Boolean
         get() = enabledFlag
         set(value) { enabledFlag = value }
 
-    /** Upstream writes `enhancer.enabled = true`; Android's setter is `setEnabled`. */
+    /**
+     * Upstream writes `enhancer.enabled = true` (Android's setEnabled). The accessors
+     * are renamed on the JVM because `isEnabled` above already owns
+     * `isEnabled()`/`setEnabled(Z)`; a final property may still carry @JvmName.
+     */
     @get:JvmName("loudnessEnabled")
     @set:JvmName("loudnessSetEnabled")
-    open var enabled: Boolean
+    var enabled: Boolean
         get() = enabledFlag
         set(value) { enabledFlag = value }
 
@@ -31,7 +33,7 @@ open class LoudnessEnhancer(audioSession: Int) {
     open fun getTargetGain(): Int = targetGain
     open fun getEnabled(): Boolean = enabledFlag
 
-    open fun setEnabled(enabled: Boolean) {
+    fun setEnabledState(enabled: Boolean) {
         enabledFlag = enabled
     }
 

@@ -51,7 +51,7 @@ open class TextToSpeech(context: Context?, listener: OnInitListener?) {
      * (returning availability), and upstream calls that form too.
      */
     @set:JvmName("setLanguageValue")
-    open var language: Locale = Locale.getDefault()
+    var language: Locale = Locale.getDefault()
 
     /** `TextToSpeech.setLanguage(locale)` — returns LANG_AVAILABLE or a LANG_* error. */
     open fun setLanguage(locale: Locale?): Int {

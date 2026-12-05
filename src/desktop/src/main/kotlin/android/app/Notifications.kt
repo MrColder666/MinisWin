@@ -470,11 +470,12 @@ open class ActivityManager {
     }
 
     open fun isLowRamDevice(): Boolean = false
-    open fun getMemoryClass(): Int = 512
-
-    /** `ActivityManager.getMemoryClass()` read as a property (EnvironmentBanner). */
-    @get:JvmName("memoryClassMb")
-    open val memoryClass: Int get() = getMemoryClass()
+    /**
+     * `ActivityManager.getMemoryClass()`, read as a property (`am?.memoryClass`) by
+     * EnvironmentBanner. A `val` and a `getX()` function cannot coexist here — both
+     * would be `getMemoryClass()` on the JVM — so the property is the only spelling.
+     */
+    open val memoryClass: Int get() = 512
     open fun getLargeMemoryClass(): Int = largeMemoryClass
 
     open fun getRunningAppProcesses(): List<RunningAppProcessInfo> = emptyList()

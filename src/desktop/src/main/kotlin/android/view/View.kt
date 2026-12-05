@@ -122,8 +122,13 @@ open class View(val context: Context) {
     open fun addOnAttachStateChangeListener(listener: OnAttachStateChangeListener) { attachListeners += listener }
     open fun removeOnAttachStateChangeListener(listener: OnAttachStateChangeListener) { attachListeners -= listener }
 
-    open fun getWidth(): Int = widthPx
-    open fun getHeight(): Int = heightPx
+    /**
+     * `View.getWidth()`/`getHeight()` — upstream reads them as properties
+     * (`LocalView.current.rootView.height`), which is the only spelling left because a
+     * property and a same-named function would collide on the JVM.
+     */
+    val width: Int get() = widthPx
+    val height: Int get() = heightPx
     open fun getMeasuredWidth(): Int = widthPx
     open fun getMeasuredHeight(): Int = heightPx
     open fun getLeft(): Int = 0
@@ -222,8 +227,6 @@ open class View(val context: Context) {
     open fun getContext(): Context = context
     val rootView: View get() = this
 
-    /** The container this view sits in; dialogs read it to find their window. */
-    var parent: ViewParent? = null
     open fun findViewById(id: Int): View? = if (idValue == id) this else null
     open fun setOnKeyListener(listener: Any?) {}
     open fun setOnDragListener(listener: Any?) {}

@@ -48,7 +48,6 @@ open class Activity : Context() {
     open fun onCreate(savedInstanceState: android.os.Bundle?) {}
 
     /** `Activity.isChangingConfigurations`, read as a property by ChatScreen. */
-    @get:JvmName("isChangingConfigurationsFlag")
     open val isChangingConfigurations: Boolean get() = false
 
     open fun finish() { isFinishingState = true }

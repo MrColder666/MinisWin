@@ -55,24 +55,6 @@ open class PackageManager {
     /** Sideloading has no per-app toggle on Windows. */
     open fun canRequestPackageInstalls(): Boolean = true
 
-    companion object {
-        /** Component enabled-state values (AppIconRepository flips the launcher alias). */
-        const val COMPONENT_ENABLED_STATE_DEFAULT = 0
-        const val COMPONENT_ENABLED_STATE_ENABLED = 1
-        const val COMPONENT_ENABLED_STATE_DISABLED = 2
-        const val COMPONENT_ENABLED_STATE_DISABLED_USER = 3
-        const val COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED = 4
-
-        const val DONT_KILL_APP = 0x00000001
-        const val SYNC = 0x00000000
-        const val GET_META_DATA = 0x00000080
-        const val GET_ACTIVITIES = 0x00000001
-        const val MATCH_DEFAULT_ONLY = 0x00010000
-
-        /** Android 13 typed-flag alias used by the archive probe. */
-        val GET_META_DATA_FLAGS = PackageInfoFlags.of(GET_META_DATA.toLong())
-    }
-
     /** No launcher component to enable/disable on the desktop. */
     open fun setComponentEnabledSetting(componentName: android.content.ComponentName?, newState: Int, flags: Int) = Unit
 
@@ -99,6 +81,22 @@ open class PackageManager {
     companion object {
         const val PERMISSION_GRANTED = 0
         const val PERMISSION_DENIED = -1
+
+        /** Component enabled-state values (AppIconRepository flips the launcher alias). */
+        const val COMPONENT_ENABLED_STATE_DEFAULT = 0
+        const val COMPONENT_ENABLED_STATE_ENABLED = 1
+        const val COMPONENT_ENABLED_STATE_DISABLED = 2
+        const val COMPONENT_ENABLED_STATE_DISABLED_USER = 3
+        const val COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED = 4
+
+        const val DONT_KILL_APP = 0x00000001
+        const val SYNC = 0x00000000
+        const val GET_ACTIVITIES = 0x00000001
+        const val MATCH_DEFAULT_ONLY = 0x00010000
+
+        /** Android 13 typed-flag alias used by the archive probe. */
+        val GET_META_DATA_FLAGS = PackageInfoFlags.of(GET_META_DATA.toLong())
+
         const val GET_META_DATA = 128
         const val GET_SIGNATURES = 64
         const val FEATURE_MICROPHONE = "android.hardware.microphone"

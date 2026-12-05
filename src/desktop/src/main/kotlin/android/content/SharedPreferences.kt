@@ -14,12 +14,16 @@ interface SharedPreferences {
     fun getFloat(key: String, defValue: Float): Float
     fun getBoolean(key: String, defValue: Boolean): Boolean
     fun contains(key: String): Boolean
-    fun getAll(): MutableMap<String, *>
+    /**
+     * `SharedPreferences.getAll()`, as Android's Java accessor pair — which Kotlin
+     * call sites read as the property [all]. Only one spelling can exist (both would
+     * be `getAll()` on the JVM), and every caller in the compiled set uses `all`.
+     */
+    fun allEntries(): MutableMap<String, *>
 
     /** Android spells the whole map `all()` in the platform source; ported code reads it that way. */
-    @get:JvmName("allEntries")
     val all: Map<String, Any?>
-        get() = getAll() as Map<String, Any?>
+        get() = allEntries() as Map<String, Any?>
     fun edit(): Editor
     fun registerOnSharedPreferenceChangeListener(listener: OnSharedPreferenceChangeListener)
     fun unregisterOnSharedPreferenceChangeListener(listener: OnSharedPreferenceChangeListener)
@@ -78,7 +82,7 @@ class FileSharedPreferences(private val file: File) : SharedPreferences {
     override fun getFloat(key: String, defValue: Float): Float = (map[key] as? Number)?.toFloat() ?: defValue
     override fun getBoolean(key: String, defValue: Boolean): Boolean = map[key] as? Boolean ?: defValue
     override fun contains(key: String): Boolean = map.containsKey(key)
-    override fun getAll(): MutableMap<String, *> = LinkedHashMap(map)
+    override fun allEntries(): MutableMap<String, *> = LinkedHashMap(map)
 
     override fun edit(): SharedPreferences.Editor = EditorImpl()
 

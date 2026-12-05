@@ -27,9 +27,8 @@ import org.jetbrains.skia.Path as SkiaPath
  * width, fill/stroke mode, anti-aliasing, and a blur mask filter (Skia's blur takes
  * a sigma, Android's radius is twice it).
  */
-fun SkiaCanvas.clipPath(path: Path): Boolean {
-    val skia = path.toSkiaPath()
-    return clipPath(skia)
+fun SkiaCanvas.clipPath(path: Path) {
+    clipPath(path.toSkiaPath())
 }
 
 fun SkiaCanvas.drawPath(path: Path, paint: Paint) {

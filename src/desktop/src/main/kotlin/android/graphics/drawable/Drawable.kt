@@ -35,7 +35,7 @@ open class Drawable {
     open fun setBounds(bounds: Rect) = setBounds(bounds.left, bounds.top, bounds.right, bounds.bottom)
 
     /** `Drawable.toBitmap(width, height)` (androidx.core): rasterise at the requested size. */
-    fun toBitmap(width: Int = intrinsicWidth, height: Int = intrinsicHeight): Bitmap {
+    fun toBitmap(width: Int = getIntrinsicWidth(), height: Int = getIntrinsicHeight()): Bitmap {
         val w = width.coerceAtLeast(1)
         val h = height.coerceAtLeast(1)
         val image = java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB)

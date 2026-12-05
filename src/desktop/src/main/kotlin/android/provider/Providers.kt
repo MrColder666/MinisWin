@@ -180,18 +180,19 @@ object DocumentsContract {
     fun buildChildDocumentsUriUsingTree(treeUri: Uri, parentDocumentId: String): Uri =
         Uri.parse("${treeOf(treeUri)}/document/${Uri.encode(parentDocumentId)}/children")
 
+    /** Upstream dereferences the result directly, so an unmatched URI yields "". */
     @JvmStatic
     fun getTreeDocumentId(uri: Uri): String {
-        val parts = uri.path?.trimStart('/')?.split('/') ?: return null
+        val parts = uri.path?.trimStart('/')?.split('/').orEmpty()
         val index = parts.indexOfFirst { it == PATH_TREE }
-        return if (index >= 0 && parts.size > index + 1) Uri.decode(parts[index + 1]) else null
+        return if (index >= 0 && parts.size > index + 1) Uri.decode(parts[index + 1]) else ""
     }
 
     @JvmStatic
     fun getDocumentId(uri: Uri): String {
-        val parts = uri.path?.trimStart('/')?.split('/') ?: return null
+        val parts = uri.path?.trimStart('/')?.split('/').orEmpty()
         val index = parts.indexOfFirst { it == PATH_DOCUMENT }
-        return if (index >= 0 && parts.size > index + 1) Uri.decode(parts[index + 1]) else null
+        return if (index >= 0 && parts.size > index + 1) Uri.decode(parts[index + 1]) else ""
     }
 
     @JvmStatic

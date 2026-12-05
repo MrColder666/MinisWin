@@ -28,16 +28,6 @@ class LinkProperties {
     val dnsServers: List<java.net.InetAddress> get() = emptyList()
 }
 
-/** `NetworkRequest` — upstream only builds one to register a callback. */
-class NetworkRequest {
-    class Builder {
-        fun addCapability(capability: Int): Builder = this
-        fun addTransportType(transportType: Int): Builder = this
-        fun removeCapability(capability: Int): Builder = this
-        fun build(): NetworkRequest = NetworkRequest()
-    }
-}
-
 open class ConnectivityManager {
 
     /**

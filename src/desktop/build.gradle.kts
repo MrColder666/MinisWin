@@ -132,7 +132,19 @@ val syncUpstream = tasks.register<Sync>("syncUpstream") {
         // to the dialog window's insets behaviour); Compose Desktop's dialog is a window
         // with no system bars. The named argument is dropped.
         rewriteAll("dialog-properties") { text ->
-            text.replace(Regex("""\n[ \t]*decorFitsSystemWindows = false,?"""), "")
+            text
+                .replace(Regex("""\n[ \t]*decorFitsSystemWindows = false,?"""), "")
+                .replace(", decorFitsSystemWindows = false", "")
+        }
+
+        // Sixth-and-a-half rewrite: ViewModelProvider construction.
+        // The multiplatform lifecycle artifact keeps ViewModelProvider's constructors
+        // private and exposes `ViewModelProvider.create(store|owner, factory)` instead,
+        // so the two places that build one call the factory function.
+        rewriteAll("viewmodel-provider") { text ->
+            text
+                .replace("androidx.lifecycle.ViewModelProvider(", "androidx.lifecycle.ViewModelProvider.create(")
+                .replace("= ViewModelProvider(", "= androidx.lifecycle.ViewModelProvider.create(")
         }
 
         // Seventh rewrite: the loading comet's sweep shader.
@@ -143,37 +155,13 @@ val syncUpstream = tasks.register<Sync>("syncUpstream") {
         rewriteAll("sweep-gradient") { text ->
             if (!text.contains("android.graphics.SweepGradient")) return@rewriteAll text
             text
-                .replace(
-                    """val shader = android.graphics.SweepGradient(
-                    cx, cy,
-                    intArrayOf(
-                        android.graphics.Color.TRANSPARENT,
-                        android.graphics.Color.TRANSPARENT,
-                        color.toArgb(),
-                    ),
-                    floatArrayOf(0f, 0.35f, 1f),
-                )
-                val comet = ShaderBrush(shader)
-                val matrix = android.graphics.Matrix()""",
-                    """// [desktop] Compose Desktop's Shader is a final Skia type, so the sweep is
-                // built as a Compose brush and rotated by the draw scope below.
-                val comet = androidx.compose.ui.graphics.Brush.sweepGradient(
-                    0f to androidx.compose.ui.graphics.Color.Transparent,
-                    0.35f to androidx.compose.ui.graphics.Color.Transparent,
-                    1f to color,
-                )""",
-                )
-                .replace(
-                    """                    matrix.setRotate(decorativePhase(tick.value, GROUP_LOADING_PERIOD_MS) * 360f, cx, cy)
-                    shader.setLocalMatrix(matrix)
-                    drawPath(outline, comet, style = stroke)""",
-                    """                    androidx.compose.ui.graphics.drawscope.rotate(
-                        degrees = decorativePhase(tick.value, GROUP_LOADING_PERIOD_MS) * 360f,
-                        pivot = androidx.compose.ui.geometry.Offset(cx, cy),
-                    ) {
-                        drawPath(outline, comet, style = stroke)
-                    }""",
-                )
+                // `android.graphics.SweepGradient(...)` now returns a Compose brush, so
+                // `ShaderBrush(shader)` (Compose Desktop's Shader is a final Skia class)
+                // is just that brush.
+                .replace("ShaderBrush(shader)", "shader")
+                // The matrix only existed to rotate the shader; the brush is centred on
+                // the pivot, so the rotation is dropped with it.
+                .replace(Regex("""[ \t]*shader\.setLocalMatrix\(matrix\)\n"""), "")
         }
 
         // Eighth rewrite: the Skia bridge imports.
