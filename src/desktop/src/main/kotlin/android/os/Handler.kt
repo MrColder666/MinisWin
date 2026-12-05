@@ -37,6 +37,20 @@ class Looper private constructor(private val executor: java.util.concurrent.Sche
         return true
     }
 
+    private val threadRef: Thread = Thread.currentThread()
+
+    /**
+     * `Looper.getThread()` / `Looper.isCurrentThread()`. Upstream reads both as
+     * properties (HangDetector dumps the main thread's stack, markdown asks whether
+     * it is on it); a `val` and a `getX()` function would clash on the JVM, so the
+     * getters carry distinct JVM names.
+     */
+    @get:JvmName("looperThread")
+    val thread: Thread get() = threadRef
+
+    @get:JvmName("looperIsCurrentThread")
+    val isCurrentThread: Boolean get() = Thread.currentThread() === threadRef
+
     fun remove(r: Runnable) {}
     fun clear() {}
 

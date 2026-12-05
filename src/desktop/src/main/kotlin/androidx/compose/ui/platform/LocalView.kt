@@ -7,7 +7,11 @@ import androidx.compose.runtime.Composable
  * the window/context placeholder upstream screens pass to WebViews and
  * clipboard helpers.
  */
-val LocalView = androidx.compose.runtime.staticCompositionLocalOf<Any?> { null }
+private val desktopView: android.view.View by lazy {
+    android.view.View(android.content.Context())
+}
+
+val LocalView = androidx.compose.runtime.staticCompositionLocalOf<android.view.View> { desktopView }
 
 @Composable
 fun LocalClipboard(): Any? = null

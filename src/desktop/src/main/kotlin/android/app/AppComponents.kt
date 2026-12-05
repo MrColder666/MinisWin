@@ -44,6 +44,13 @@ open class Activity : Context() {
 
     open fun recreate() {}
 
+    /** Subclasses in the port (OAuthRedirectActivity) override the lifecycle hook. */
+    open fun onCreate(savedInstanceState: android.os.Bundle?) {}
+
+    /** `Activity.isChangingConfigurations`, read as a property by ChatScreen. */
+    @get:JvmName("isChangingConfigurationsFlag")
+    open val isChangingConfigurations: Boolean get() = false
+
     open fun finish() { isFinishingState = true }
     open fun isFinishing(): Boolean = isFinishingState
     open fun isDestroyed(): Boolean = isDestroyedState

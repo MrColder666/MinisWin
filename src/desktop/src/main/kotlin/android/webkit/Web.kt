@@ -15,6 +15,12 @@ import android.view.ViewGroup
  */
 open class WebView(context: Context) : ViewGroup(context) {
 
+    /** The page currently loaded; upstream reads it for auth-request logging. */
+    var url: String? = null
+
+    /** Nothing rasterises the desktop WebView into a bitmap yet. */
+    fun draw(canvas: android.graphics.Canvas) {}
+
     val settings: WebSettings = WebSettings()
 
     var webViewClient: WebViewClient = WebViewClient()

@@ -20,6 +20,10 @@ class Bitmap private constructor(val image: BufferedImage) {
 
     fun isRecycled(): Boolean = false
 
+    /** `Bitmap.getAllocationByteCount()` — 4 bytes per pixel for our ARGB backing. */
+    @get:JvmName("allocationByteCountValue")
+    val allocationByteCount: Int get() = width * height * 4
+
     fun getPixel(x: Int, y: Int): Int = image.getRGB(x, y)
     fun setPixel(x: Int, y: Int, color: Int) = image.setRGB(x, y, color)
 

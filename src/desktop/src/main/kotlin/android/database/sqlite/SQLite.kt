@@ -33,6 +33,9 @@ open class SQLiteDatabase internal constructor(private val path: String) {
 
     open fun getPath(): String = path
 
+    /** `SQLiteDatabase.isReadOnly` — ConfigAuditLog skips migrations on a read-only open. */
+    open val isReadOnly: Boolean get() = false
+
     open fun getVersion(): Int = version
 
     open fun setVersion(version: Int) { this.version = version }
@@ -189,7 +192,7 @@ open class SQLiteDatabase internal constructor(private val path: String) {
         const val NO_LOCALIZED_COLLATORS = 0x00000010
 
         @JvmStatic
-        fun openOrCreateDatabase(file: File, factory: Any?, flags: Int): SQLiteDatabase =
+        fun openOrCreateDatabase(file: File, factory: Any?, flags: Int = 0): SQLiteDatabase =
             openDatabase(file.path, flags)
 
         @JvmStatic

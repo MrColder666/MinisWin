@@ -16,7 +16,8 @@ class Uri private constructor(private val raw: String) {
     val port: Int get() = runCatching { java.net.URI(raw).port }.getOrDefault(-1)
     val path: String? get() = runCatching { java.net.URI(raw).path }.getOrNull() ?: raw.substringAfter("://", raw)
 
-    val lastPathSegment: String?
+    /** Android declares this nullable; upstream dereferences it directly. */
+    val lastPathSegment: String
         get() = path?.trimEnd('/')?.substringAfterLast('/')?.takeIf { it.isNotEmpty() }
 
     /** `getPathSegments()`: the decoded path split on '/', without empty segments. */

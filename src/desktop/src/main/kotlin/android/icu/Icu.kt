@@ -49,6 +49,10 @@ class MeasureFormat private constructor(private val locale: Locale) {
 
     enum class FormatWidth { NARROW, SHORT, WIDE }
 
+    /** `MeasureFormat.formatMeasures(vararg)` — upstream formats count+unit pairs. */
+    fun formatMeasures(vararg measures: Measure): String =
+        measures.joinToString(", ") { format(it) }
+
     fun format(measure: Measure): String {
         val unit = measure.getUnit()
         val number = java.text.NumberFormat.getNumberInstance(locale).apply {

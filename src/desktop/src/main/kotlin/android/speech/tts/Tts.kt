@@ -45,8 +45,20 @@ open class TextToSpeech(context: Context?, listener: OnInitListener?) {
     open fun stop(): Int = SUCCESS
     open fun shutdown() {}
     open fun isSpeaking(): Boolean = false
-    /** `TextToSpeech.language` — assignable, as on the framework. */
+    /**
+     * `TextToSpeech.language` — assignable, as on the framework. The setter is
+     * renamed on the JVM because the framework ALSO has `setLanguage(locale): Int`
+     * (returning availability), and upstream calls that form too.
+     */
+    @set:JvmName("setLanguageValue")
     open var language: Locale = Locale.getDefault()
+
+    /** `TextToSpeech.setLanguage(locale)` — returns LANG_AVAILABLE or a LANG_* error. */
+    open fun setLanguage(locale: Locale?): Int {
+        if (locale == null) return LANG_NOT_SUPPORTED
+        language = locale
+        return LANG_AVAILABLE
+    }
     open fun isLanguageAvailable(locale: Locale?): Int = LANG_AVAILABLE
     open fun setSpeechRate(rate: Float): Int = SUCCESS
     open fun getSpeechRate(): Float = 1f

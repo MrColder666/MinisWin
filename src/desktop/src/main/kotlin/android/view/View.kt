@@ -221,6 +221,9 @@ open class View(val context: Context) {
     open fun setImportantForAccessibility(mode: Int) {}
     open fun getContext(): Context = context
     val rootView: View get() = this
+
+    /** The container this view sits in; dialogs read it to find their window. */
+    var parent: ViewParent? = null
     open fun findViewById(id: Int): View? = if (idValue == id) this else null
     open fun setOnKeyListener(listener: Any?) {}
     open fun setOnDragListener(listener: Any?) {}

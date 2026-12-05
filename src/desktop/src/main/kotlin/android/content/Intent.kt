@@ -47,6 +47,7 @@ class Intent(var action: String? = null, var data: android.net.Uri? = null) {
     fun putExtra(name: String, value: Float) = apply { extras[name] = value }
     fun putExtra(name: String, value: Double) = apply { extras[name] = value }
     fun putExtra(name: String, value: ByteArray?) = apply { extras[name] = value }
+    fun putExtra(name: String, value: android.os.ParcelFileDescriptor?) = apply { extras[name] = value }
 
     fun getParcelableExtra(name: String): Any? = extras[name]
     fun <T> getParcelableExtra(name: String, clazz: Class<T>): T? = extras[name] as? T
@@ -71,6 +72,9 @@ class Intent(var action: String? = null, var data: android.net.Uri? = null) {
 
     /** Upstream wraps ACTION_SEND in a mailto: selector; kept as a plain field. */
     var selector: android.content.Intent? = null
+
+    /** `Intent.clipData` — the share sheet attaches a clip to the intent. */
+    var clipData: android.content.ClipData? = null
 
     fun setSelector(sel: android.content.Intent?) = apply { selector = sel }
 
@@ -103,9 +107,10 @@ class Intent(var action: String? = null, var data: android.net.Uri? = null) {
 
         const val URI_INTENT_SCHEME = 1
 
+        /** Android returns null for an unparsable URI; upstream never checks, so neither do we. */
         @JvmStatic
-        fun parseUri(uri: String?, flags: Int): android.content.Intent? =
-            uri?.let { Intent(ACTION_VIEW, android.net.Uri.parse(it)) }
+        fun parseUri(uri: String?, flags: Int): android.content.Intent =
+            Intent(ACTION_VIEW, android.net.Uri.parse(uri.orEmpty()))
 
         const val ACTION_MAIN = "android.intent.action.MAIN"
         const val ACTION_VIEW = "android.intent.action.VIEW"
@@ -168,6 +173,14 @@ class Intent(var action: String? = null, var data: android.net.Uri? = null) {
 }
 
 /** `ContentResolver` on the desktop: file:// and plain paths only. */
+/** `ContentResolver.UriPermission` — the desktop never holds one. */
+class UriPermission(
+    val uri: android.net.Uri = android.net.Uri.parse(""),
+    val isReadPermission: Boolean = false,
+    val isWritePermission: Boolean = false,
+    val persistedTime: Long = 0L,
+)
+
 class ContentResolver {
     fun openInputStream(uri: android.net.Uri): java.io.InputStream =
         java.io.FileInputStream(java.io.File(java.net.URI(uri.toString())))
@@ -178,6 +191,16 @@ class ContentResolver {
     /** Upstream calls the truncate-mode overload when publishing MediaStore rows. */
     fun openOutputStream(uri: android.net.Uri, mode: String?): java.io.OutputStream =
         openOutputStream(uri)
+
+    /**
+     * Persisted SAF grants. Windows folders are mounted by path, so there is no
+     * system grant to take or release — the calls are accepted and ignored.
+     */
+    fun takePersistableUriPermission(uri: android.net.Uri, modeFlags: Int) {}
+
+    fun releasePersistableUriPermission(uri: android.net.Uri, modeFlags: Int) {}
+
+    fun getPersistedUriPermissions(): List<UriPermission> = emptyList()
 
     /** No content providers on the desktop: the row cannot be created. */
     fun insert(uri: android.net.Uri, values: android.content.ContentValues?): android.net.Uri? = null

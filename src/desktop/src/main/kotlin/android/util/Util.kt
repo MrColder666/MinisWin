@@ -39,7 +39,6 @@ open class LruCache<K, V>(maxSize: Int) {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<K, V>?): Boolean = size > maxSize
     }
 
-    private var sizeOf: ((K, V) -> Int)? = null
 
     init {
         require(maxSize > 0) { "maxSize <= 0" }
@@ -72,9 +71,8 @@ open class LruCache<K, V>(maxSize: Int) {
     @Synchronized
     open fun create(key: K): V? = null
 
-    fun sizeOf(sizeOf: (K, V) -> Int) {
-        this.sizeOf = sizeOf
-    }
+    /** `LruCache.sizeOf(key, value)` — subclasses override it to weigh entries. */
+    open fun sizeOf(key: K, value: V): Int = 1
 
     @Synchronized
     fun hitCount(): Int = 0

@@ -10,7 +10,16 @@ open class LoudnessEnhancer(audioSession: Int) {
     private var targetGain = 0
     private var enabledFlag = false
 
+    @get:JvmName("loudnessIsEnabled")
+    @set:JvmName("loudnessSetIsEnabled")
     open var isEnabled: Boolean
+        get() = enabledFlag
+        set(value) { enabledFlag = value }
+
+    /** Upstream writes `enhancer.enabled = true`; Android's setter is `setEnabled`. */
+    @get:JvmName("loudnessEnabled")
+    @set:JvmName("loudnessSetEnabled")
+    open var enabled: Boolean
         get() = enabledFlag
         set(value) { enabledFlag = value }
 

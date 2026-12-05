@@ -300,6 +300,17 @@ class Matrix {
     fun postScale(sx: Float, sy: Float) { affine.scale(sx.toDouble(), sy.toDouble()) }
     fun preScale(sx: Float, sy: Float) { affine.preConcatenate(java.awt.geom.AffineTransform.getScaleInstance(sx.toDouble(), sy.toDouble())) }
     fun postRotate(degrees: Float) { affine.rotate(Math.toRadians(degrees.toDouble())) }
+
+    /** `Matrix.setRotate(degrees, px, py)` — rotate about a pivot. */
+    fun setRotate(degrees: Float, px: Float, py: Float) {
+        affine = java.awt.geom.AffineTransform.getRotateInstance(
+            Math.toRadians(degrees.toDouble()), px.toDouble(), py.toDouble(),
+        )
+    }
+
+    fun setRotate(degrees: Float) {
+        affine = java.awt.geom.AffineTransform.getRotateInstance(Math.toRadians(degrees.toDouble()))
+    }
     fun preRotate(degrees: Float) { affine.preConcatenate(java.awt.geom.AffineTransform.getRotateInstance(Math.toRadians(degrees.toDouble()))) }
 
     fun mapRect(rect: RectF) {
@@ -362,6 +373,22 @@ class Path {
 
     fun addRect(rect: RectF) = addRect(rect.left, rect.top, rect.right, rect.bottom)
 
+    enum class Direction { CW, CCW }
+
+    /** Android's 7-argument form; the winding direction is irrelevant for a round rect. */
+    fun addRoundRect(
+        left: Float,
+        top: Float,
+        right: Float,
+        bottom: Float,
+        rx: Float,
+        ry: Float,
+        @Suppress("UNUSED_PARAMETER") dir: Direction,
+    ) = addRoundRect(left, top, right, bottom, rx, ry)
+
+    fun addRoundRect(rect: RectF, rx: Float, ry: Float, dir: Direction) =
+        addRoundRect(rect.left, rect.top, rect.right, rect.bottom, rx, ry, dir)
+
     fun addRoundRect(left: Float, top: Float, right: Float, bottom: Float, rx: Float, ry: Float) {
         path.append(
             java.awt.geom.RoundRectangle2D.Float(left, top, right - left, bottom - top, rx * 2, ry * 2),
@@ -394,6 +421,9 @@ class Path {
     fun offset(dx: Float, dy: Float) {
         path.transform(java.awt.geom.AffineTransform.getTranslateInstance(dx.toDouble(), dy.toDouble()))
     }
+
+    /** The AWT geometry underneath — the Skia bridge walks it. */
+    internal fun toAwtPath(): java.awt.geom.Path2D = path
 
     fun isEmpty(): Boolean = path.currentPoint == null && path.bounds2D.isEmpty
 
@@ -464,6 +494,26 @@ open class Canvas(val bitmap: Bitmap? = null) {
     open fun setBitmap(bitmap: Bitmap?) {}
 }
 
+/**
+ * `android.graphics.MaskFilter` / `BlurMaskFilter`. The desktop canvas draws
+ * through Skia (see `com.openminis.desktop.skiagraphics`), which knows how to
+ * turn a blur radius into a real Skia mask filter; here it is just a carrier.
+ */
+/** `Paint.FontMetrics` — the vertical metrics of a paint's font, in pixels. */
+class FontMetrics(
+    val ascent: Float = 0f,
+    val descent: Float = 0f,
+    val leading: Float = 0f,
+    val top: Float = 0f,
+    val bottom: Float = 0f,
+)
+
+sealed class MaskFilter
+
+class BlurMaskFilter(val radius: Float, val style: Blur) : MaskFilter() {
+    enum class Blur { NORMAL, SOLID, OUTER, INNER }
+}
+
 /** `android.graphics.Paint` / `TextPaint`. */
 open class Paint(flags: Int = 0) {
 
@@ -529,6 +579,16 @@ open class Paint(flags: Int = 0) {
         set(value) { strokeJoinValue = value }
     open fun setShadowLayer(radius: Float, dx: Float, dy: Float, shadowColor: Int) {}
     open fun setPathEffect(effect: Any?) {}
+
+    /** `Paint.maskFilter` — a blur is the only mask filter upstream installs. */
+    @get:JvmName("maskFilterValue")
+    @set:JvmName("setMaskFilterValue")
+    var maskFilter: MaskFilter? = null
+
+    /** `Paint.pathEffect` — kept for the same reason. */
+    @get:JvmName("pathEffectValue")
+    @set:JvmName("setPathEffectValue")
+    var pathEffect: Any? = null
     open fun setShader(shader: Any?) {}
     open fun setXfermode(mode: Any?) {}
     open fun setFilterBitmap(filter: Boolean) {}
@@ -575,6 +635,25 @@ open class Paint(flags: Int = 0) {
     }
 
     open fun getFontMetrics(): FloatArray = floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, textSizeValue)
+
+    /**
+     * `Paint.fontMetrics` — upstream (markdown inline-code bands) reads
+     * `ascent`/`descent` to reproduce a text line's height. Derived from the same
+     * AWT font the measuring code uses.
+     */
+    @get:JvmName("paintFontMetrics")
+    val fontMetrics: FontMetrics
+        get() {
+            val frc = awtContext()
+            val metrics = awtFont().getLineMetrics("Mg", frc)
+            return FontMetrics(
+                ascent = metrics.ascent,
+                descent = metrics.descent,
+                leading = metrics.leading,
+                top = metrics.ascent + metrics.leading,
+                bottom = metrics.descent + metrics.leading,
+            )
+        }
 
     private fun awtFont(): java.awt.Font =
         java.awt.Font(typefaceValue.familyName(), typefaceValue.awtStyle(), textSizeValue.toInt().coerceAtLeast(1))

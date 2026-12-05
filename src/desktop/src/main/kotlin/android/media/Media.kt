@@ -293,6 +293,10 @@ open class AudioRecord(
     open fun getRecordingState(): Int = if (recording) RECORDSTATE_RECORDING else RECORDSTATE_STOPPED
 
     open fun getState(): Int = STATE_INITIALIZED
+
+    /** Upstream reads `recorder.state`; the getter keeps a distinct JVM name. */
+    @get:JvmName("audioRecordState")
+    open val state: Int get() = getState()
     open fun getSampleRate(): Int = sampleRateInHz
     open fun getAudioFormat(): Int = audioFormat
     open fun getChannelCount(): Int =

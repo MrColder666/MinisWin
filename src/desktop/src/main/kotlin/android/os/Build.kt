@@ -13,6 +13,8 @@ object Build {
     const val DEVICE = "windows"
     const val PRODUCT = "minis-desktop"
     const val FINGERPRINT = "minis/desktop/windows"
+    /** `Build.DISPLAY` — read by the diagnostics banner. */
+    const val DISPLAY = "minis-desktop-0.2.0"
 
     object VERSION {
         const val SDK_INT: Int = 35

@@ -448,6 +448,15 @@ open class ActivityManager {
         var processName: String = ""
         var uid: Int = 0
         var importance: Int = 0
+
+        /** Upstream compares `info.importance` against these nested constants. */
+        companion object {
+            const val IMPORTANCE_FOREGROUND = 100
+            const val IMPORTANCE_FOREGROUND_SERVICE = 125
+            const val IMPORTANCE_VISIBLE = 200
+            const val IMPORTANCE_SERVICE = 300
+            const val IMPORTANCE_CACHED = 400
+        }
     }
 
     open var largeMemoryClass: Int = 512
@@ -462,15 +471,14 @@ open class ActivityManager {
 
     open fun isLowRamDevice(): Boolean = false
     open fun getMemoryClass(): Int = 512
+
+    /** `ActivityManager.getMemoryClass()` read as a property (EnvironmentBanner). */
+    @get:JvmName("memoryClassMb")
+    open val memoryClass: Int get() = getMemoryClass()
     open fun getLargeMemoryClass(): Int = largeMemoryClass
 
     open fun getRunningAppProcesses(): List<RunningAppProcessInfo> = emptyList()
 
-    open fun getMyMemoryState(outState: RunningAppProcessInfo) {
-        outState.pid = android.os.Process.myPid()
-        outState.processName = "com.openminis.app"
-        outState.importance = IMPORTANCE_FOREGROUND
-    }
 
     open fun getHistoricalProcessExitReasons(
         packageName: String?,
@@ -486,6 +494,18 @@ open class ActivityManager {
         const val IMPORTANCE_VISIBLE = 200
         const val IMPORTANCE_SERVICE = 300
         const val IMPORTANCE_CACHED = 400
+
+        /**
+         * Upstream calls this statically (`ActivityManager.getMyMemoryState(info)`),
+         * so it lives on the companion; a static and an instance method of the same
+         * name cannot coexist in one JVM class.
+         */
+        @JvmStatic
+        fun getMyMemoryState(outState: RunningAppProcessInfo) {
+            outState.pid = android.os.Process.myPid()
+            outState.processName = "com.openminis.app"
+            outState.importance = IMPORTANCE_FOREGROUND
+        }
     }
 }
 

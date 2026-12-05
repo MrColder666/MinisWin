@@ -250,10 +250,20 @@ class InputDevice private constructor(private val id: Int) {
     fun getId(): Int = id
     fun getName(): String = nameValue
     fun getSources(): Int = sourcesValue
+
+    /** Upstream reads these as properties; the getters keep distinct JVM names. */
+    @get:JvmName("inputDeviceSources")
+    val sources: Int get() = sourcesValue
     fun supportsSource(source: Int): Boolean = sourcesValue and source != 0
-    fun isVirtual(): Boolean = virtualValue
-    fun isExternal(): Boolean = externalValue
+    @get:JvmName("inputDeviceIsVirtual")
+    val isVirtual: Boolean get() = virtualValue
+
+    @get:JvmName("inputDeviceIsExternal")
+    val isExternal: Boolean get() = externalValue
     fun getKeyboardType(): Int = keyboardTypeValue
+
+    @get:JvmName("inputDeviceKeyboardType")
+    val keyboardType: Int get() = keyboardTypeValue
     fun getVendorId(): Int = vendorIdValue
     fun getProductId(): Int = productIdValue
     fun getControllerNumber(): Int = id

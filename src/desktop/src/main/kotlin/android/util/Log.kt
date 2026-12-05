@@ -27,6 +27,33 @@ object Log {
     @JvmStatic fun wtf(tag: String, msg: String): Int = print('A', tag, msg, null)
     @JvmStatic fun wtf(tag: String, msg: String, tr: Throwable?): Int = print('A', tag, msg, tr)
     @JvmStatic fun isLoggable(tag: String, level: Int): Boolean = true
+
+    /** `Log.println(priority, tag, msg)` — the level is a number, not a letter. */
+    @JvmStatic
+    fun println(priority: Int, tag: String, msg: String): Int {
+        val level = when (priority) {
+            VERBOSE -> 'V'
+            DEBUG -> 'D'
+            INFO -> 'I'
+            WARN -> 'W'
+            ERROR -> 'E'
+            else -> 'A'
+        }
+        return print(level, tag, msg, null)
+    }
+
+    @JvmStatic
+    fun println(priority: Int, tag: String, msg: String, tr: Throwable?): Int {
+        val level = when (priority) {
+            VERBOSE -> 'V'
+            DEBUG -> 'D'
+            INFO -> 'I'
+            WARN -> 'W'
+            ERROR -> 'E'
+            else -> 'A'
+        }
+        return print(level, tag, msg, tr)
+    }
     @JvmStatic fun getStackTraceString(tr: Throwable?): String = tr?.stackTraceToString() ?: ""
 
     private fun print(level: Char, tag: String, msg: String, tr: Throwable?): Int {

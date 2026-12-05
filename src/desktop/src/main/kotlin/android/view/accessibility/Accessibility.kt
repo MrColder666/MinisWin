@@ -84,7 +84,8 @@ open class AccessibilityManager {
         fun onAccessibilityStateChanged(enabled: Boolean)
     }
 
-    interface TouchExplorationStateChangeListener {
+    /** Upstream passes a lambda: a one-method interface must be a `fun interface`. */
+    fun interface TouchExplorationStateChangeListener {
         fun onTouchExplorationStateChanged(enabled: Boolean)
     }
 

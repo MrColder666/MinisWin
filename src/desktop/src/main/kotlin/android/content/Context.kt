@@ -16,6 +16,11 @@ open class Context {
     open val packageName: String = "com.openminis.app"
     open val packageManager: android.content.pm.PackageManager = android.content.pm.PackageManager()
     open val contentResolver: ContentResolver = ContentResolver()
+    open val applicationInfo: android.content.pm.PackageManager.ApplicationInfo
+        get() = android.content.pm.PackageManager.ApplicationInfo().apply {
+            packageName = this@Context.packageName
+            dataDir = android.content.Context.root().toString()
+        }
 
     open val filesDir: File = root().resolve("files").toFile()
     open val cacheDir: File = root().resolve("cache").toFile()
@@ -70,8 +75,12 @@ open class Context {
     open fun getSystemService(name: String): Any? = SystemServices.get(name)
 
     /** Kotlin-friendly typed form: `getSystemService(PowerManager::class.java)`. */
-    open fun <T> getSystemService(serviceClass: Class<T>): T? =
-        SystemServices.get(SystemServices.nameFor(serviceClass)) as? T
+    /** Framework-typed form; Android annotates it non-null, and so does upstream. */
+    @Suppress("UNCHECKED_CAST")
+    open fun <T> getSystemService(serviceClass: Class<T>): T =
+        (SystemServices.get(SystemServices.nameFor(serviceClass)) as? T)
+            ?: runCatching { serviceClass.getDeclaredConstructor().newInstance() }.getOrNull()
+            ?: throw IllegalStateException("no desktop system service for ${serviceClass.name}")
 
     open fun getColor(resId: Int): Int = resources.getColor(resId)
 

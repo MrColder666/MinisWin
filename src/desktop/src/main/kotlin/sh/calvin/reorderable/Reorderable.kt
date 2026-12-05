@@ -30,6 +30,17 @@ interface ReorderableCollectionItemScope {
         onDragStarted: (startOffset: Int) -> Unit = {},
         onDragStopped: (endOffset: Int) -> Unit = {},
     ): Modifier = this
+
+    /**
+     * The whole-row drag handle: reorderable 2.4.0 lets a row be grabbed anywhere
+     * after a long press. No drag starts on the desktop, so this is inert too.
+     */
+    fun Modifier.longPressDraggableHandle(
+        enabled: Boolean = true,
+        interactionSource: androidx.compose.foundation.interaction.MutableInteractionSource? = null,
+        onDragStarted: (startOffset: Int) -> Unit = {},
+        onDragStopped: (endOffset: Int) -> Unit = {},
+    ): Modifier = this
 }
 
 private object DesktopReorderableScope : ReorderableCollectionItemScope
@@ -73,11 +84,11 @@ fun <T> ReorderableColumn(
     list: List<T>,
     modifier: Modifier = Modifier,
     onSettle: (fromIndex: Int, toIndex: Int) -> Unit = { _, _ -> },
-    content: @Composable (index: Int, item: T, isDragging: Boolean) -> Unit,
+    content: @Composable ReorderableCollectionItemScope.(index: Int, item: T, isDragging: Boolean) -> Unit,
 ) {
     androidx.compose.foundation.layout.Column(modifier = modifier) {
         list.forEachIndexed { index, item ->
-            androidx.compose.runtime.key(item) { content(index, item, false) }
+            androidx.compose.runtime.key(item) { content(DesktopReorderableScope, index, item, false) }
         }
     }
 }

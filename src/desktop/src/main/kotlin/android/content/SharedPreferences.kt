@@ -17,14 +17,16 @@ interface SharedPreferences {
     fun getAll(): MutableMap<String, *>
 
     /** Android spells the whole map `all()` in the platform source; ported code reads it that way. */
-    fun all(): Map<String, Any?> = getAll() as Map<String, Any?>
+    @get:JvmName("allEntries")
+    val all: Map<String, Any?>
+        get() = getAll() as Map<String, Any?>
     fun edit(): Editor
     fun registerOnSharedPreferenceChangeListener(listener: OnSharedPreferenceChangeListener)
     fun unregisterOnSharedPreferenceChangeListener(listener: OnSharedPreferenceChangeListener)
 
     interface Editor {
         fun putString(key: String, value: String?): Editor
-        fun putStringSet(key: String, values: MutableSet<String>?): Editor
+        fun putStringSet(key: String, values: Set<String>?): Editor
         fun putInt(key: String, value: Int): Editor
         fun putLong(key: String, value: Long): Editor
         fun putFloat(key: String, value: Float): Editor
@@ -94,7 +96,7 @@ class FileSharedPreferences(private val file: File) : SharedPreferences {
         private var clearAll = false
 
         override fun putString(key: String, value: String?) = apply { pending[key] = value; }
-        override fun putStringSet(key: String, values: MutableSet<String>?) = apply { pending[key] = values?.toList(); }
+        override fun putStringSet(key: String, values: Set<String>?) = apply { pending[key] = values?.toList(); }
         override fun putInt(key: String, value: Int) = apply { pending[key] = value }
         override fun putLong(key: String, value: Long) = apply { pending[key] = value }
         override fun putFloat(key: String, value: Float) = apply { pending[key] = value }

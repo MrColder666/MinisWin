@@ -21,6 +21,8 @@ open class PackageManager {
     /** Manifest metadata (`<meta-data>`); the desktop build has none. */
     class ApplicationInfo {
         var metaData: android.os.Bundle? = null
+        /** The app's private directory — EncryptedPrefsFactory looks for shared_prefs there. */
+        var dataDir: String = android.content.Context.root().toString()
         var packageName: String = "com.openminis.app"
         var enabled: Boolean = true
     }
@@ -46,8 +48,30 @@ open class PackageManager {
 
     open fun getPackageArchiveInfo(archiveFilePath: String, flags: PackageInfoFlags): PackageInfo? = null
 
+    /** The Windows app icon lives in the .exe, not in a package; the launcher has it. */
+    open fun getApplicationIcon(packageName: String): android.graphics.drawable.Drawable =
+        android.graphics.drawable.Drawable()
+
     /** Sideloading has no per-app toggle on Windows. */
     open fun canRequestPackageInstalls(): Boolean = true
+
+    companion object {
+        /** Component enabled-state values (AppIconRepository flips the launcher alias). */
+        const val COMPONENT_ENABLED_STATE_DEFAULT = 0
+        const val COMPONENT_ENABLED_STATE_ENABLED = 1
+        const val COMPONENT_ENABLED_STATE_DISABLED = 2
+        const val COMPONENT_ENABLED_STATE_DISABLED_USER = 3
+        const val COMPONENT_ENABLED_STATE_DISABLED_UNTIL_USED = 4
+
+        const val DONT_KILL_APP = 0x00000001
+        const val SYNC = 0x00000000
+        const val GET_META_DATA = 0x00000080
+        const val GET_ACTIVITIES = 0x00000001
+        const val MATCH_DEFAULT_ONLY = 0x00010000
+
+        /** Android 13 typed-flag alias used by the archive probe. */
+        val GET_META_DATA_FLAGS = PackageInfoFlags.of(GET_META_DATA.toLong())
+    }
 
     /** No launcher component to enable/disable on the desktop. */
     open fun setComponentEnabledSetting(componentName: android.content.ComponentName?, newState: Int, flags: Int) = Unit
