@@ -110,6 +110,12 @@ class CefTabSession(
     @Volatile
     private var closed = false
 
+    /** Flipped by [CefRuntime.PageEvents.onBrowserCreated]. */
+    @Volatile
+    private var created = false
+
+    private val createMonitor = Object()
+
     /** A cookie / download / CDP request needs the browser alive. */
     private fun events(): CefRuntime.PageEvents = object : CefRuntime.PageEvents {
         override fun onAddressChanged(url: String) {
@@ -140,7 +146,13 @@ class CefTabSession(
             if (url.isNotBlank()) manager.publishUrl(url)
         }
 
+        override fun onBrowserCreated() {
+            created = true
+            synchronized(createMonitor) { createMonitor.notifyAll() }
+        }
+
         override fun onBrowserClosed() {
+            created = false
             synchronized(stateLock) {
                 browser = null
                 val served = client
@@ -226,6 +238,9 @@ class CefTabSession(
             }
             installRenderer(created)
             browser = created
+            // CEF creates the browser asynchronously: until onAfterCreated,
+            // getDevToolsClient() is null and a load has nowhere to land.
+            if (!SwingUtilities.isEventDispatchThread()) awaitCreated(5_000)
             AppLogger.info(TAG, "jcef: tab $tabId opened at $url")
             created
         } catch (t: Throwable) {
@@ -381,6 +396,20 @@ class CefTabSession(
 
     // -- devtools (CDP) -------------------------------------------------------
 
+    /** Waits (bounded) for CEF's `onAfterCreated` for this browser. */
+    private fun awaitCreated(timeoutMs: Long): Boolean {
+        if (created) return true
+        val deadline = System.currentTimeMillis() + timeoutMs
+        synchronized(createMonitor) {
+            while (!created) {
+                val remaining = deadline - System.currentTimeMillis()
+                if (remaining <= 0) return false
+                runCatching { createMonitor.wait(minOf(remaining, 100L)) }
+            }
+        }
+        return true
+    }
+
     private fun devToolsClient(): CefDevToolsClient? {
         devTools?.let { if (!it.isClosed) return it }
         val cefBrowser = browser ?: return null
@@ -395,7 +424,19 @@ class CefTabSession(
      * to distinguish from a page error.
      */
     suspend fun cdp(method: String, params: JSONObject? = null, timeoutMs: Long = 15_000): JSONObject? {
-        val client = devToolsClient() ?: return null
+        // A brand-new browser answers "client is closed" for its first few
+        // milliseconds; retrying beats reporting a failure for a page that is
+        // simply still starting.
+        val client = devToolsClient() ?: withContext(Dispatchers.IO) {
+            val deadline = System.currentTimeMillis() + DEVTOOLS_WAIT_MS
+            var found: CefDevToolsClient? = null
+            while (found == null && System.currentTimeMillis() < deadline) {
+                awaitCreated(200)
+                found = devToolsClient()
+                if (found == null) Thread.sleep(50)
+            }
+            found
+        } ?: return null
         val body = params?.toString()
         val future = runCatching { client.executeDevToolsMethod(method, body) }.getOrNull() ?: return null
         val raw = await(future, timeoutMs) ?: return null
@@ -767,5 +808,6 @@ class CefTabSession(
         private const val TAG = "CefTab"
         private const val ABOUT_BLANK = "about:blank"
         private const val MAX_COOKIES = 200
+        private const val DEVTOOLS_WAIT_MS = 4_000L
     }
 }

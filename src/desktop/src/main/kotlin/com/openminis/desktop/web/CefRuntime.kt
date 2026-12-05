@@ -90,6 +90,13 @@ object CefRuntime {
          */
         fun onLoadFinished(url: String, httpStatusCode: Int) {}
 
+        /**
+         * CEF finished creating the browser. Before this the browser object is
+         * *pending*: `getUIComponent()` and `getDevToolsClient()` return null and
+         * a `loadURL` has nowhere to land, so the tab waits for it.
+         */
+        fun onBrowserCreated() {}
+
         /** The browser is gone; the owner may dispose the client it came from. */
         fun onBrowserClosed() {}
 
@@ -507,6 +514,7 @@ object CefRuntime {
                 // Without this jcef refuses to close the browser, which turns
                 // every tab switch into a leaked native window.
                 runCatching { browser?.setCloseAllowed() }
+                events.onBrowserCreated()
             }
 
             override fun onBeforeClose(browser: CefBrowser?) {
