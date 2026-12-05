@@ -3,6 +3,7 @@ name: desktop-windows
 on:
   push:
     branches: [ real-ui, main ]
+    tags: [ "v*" ]
     paths:
       - "src/desktop/**"
       - ".github/workflows/desktop-windows.yml"
@@ -44,3 +45,13 @@ jobs:
           name: minis-msi
           path: src/desktop/build/compose/binaries/main/msi/*.msi
           if-no-files-found: error
+
+      # Publishing runs on GitHub's own network: pushing a 100 MB installer
+      # from a phone over a 120 KB/s uplink never finishes reliably.
+      - name: Attach installers to the release (tag builds)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: src/desktop/app/build/compose/binaries/main/msi/*.msi
+          prerelease: true
+          fail_on_unmatched_files: false
