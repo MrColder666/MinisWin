@@ -13,8 +13,6 @@ class LocaleList private constructor(private val delegate: List<Locale>) {
 
     constructor(vararg locales: Locale) : this(locales.toList())
 
-    constructor(locales: List<Locale>) : this(locales.toList())
-
     fun size(): Int = delegate.size
 
     fun isEmpty(): Boolean = delegate.isEmpty()

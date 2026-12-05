@@ -20,6 +20,7 @@ class Intent(var action: String? = null, var data: android.net.Uri? = null) {
     fun putExtra(name: String, value: Long) = apply { extras[name] = value }
     fun putExtra(name: String, value: Boolean) = apply { extras[name] = value }
     fun putExtra(name: String, value: android.os.Bundle?) = apply { extras[name] = value }
+    fun putExtra(name: String, value: Intent?) = apply { extras[name] = value }
     fun putExtras(bundle: android.os.Bundle) = apply { extras.putAll(bundle.all()) }
 
     fun getStringExtra(name: String): String? = extras[name] as? String
@@ -68,7 +69,7 @@ class Intent(var action: String? = null, var data: android.net.Uri? = null) {
     fun getAction(): String? = action
     fun setAction(action: String?) = apply { this.action = action }
     fun getData(): android.net.Uri? = data
-    fun setPackage(packageName: String?) = apply { this.package = packageName }
+    fun setPackage(packageName: String?) = apply { this.`package` = packageName }
     fun getPackage(): String? = `package`
     fun clone(): Intent = Intent(action, data).also { copy ->
         copy.type = type
@@ -127,7 +128,7 @@ class Intent(var action: String? = null, var data: android.net.Uri? = null) {
         @JvmStatic
         fun createChooser(target: Intent, title: CharSequence?): Intent =
             Intent(ACTION_CHOOSER, null).apply {
-                putExtra(EXTRA_INTENT, target as Any?)
+                putExtra(EXTRA_INTENT, target)
                 putExtra(EXTRA_TITLE, title?.toString())
             }
 

@@ -272,7 +272,6 @@ abstract class SQLiteOpenHelper(
 
     open fun getDatabaseName(): String? = name
 
-    @Synchronized
     open val writableDatabase: SQLiteDatabase
         get() = getWritableDatabase()
 

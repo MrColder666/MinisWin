@@ -544,7 +544,8 @@ open class Paint(flags: Int = 0) {
 
     /** Real measurement: AWT font metrics for the resolved typeface and text size. */
     open fun measureText(text: String?, start: Int, end: Int): Float {
-        val length = text?.length ?: return 0f
+        val source = text ?: return 0f
+        val length = source.length
         val slice = source.substring(start.coerceIn(0, length), end.coerceIn(0, length))
         val fm = awtFont().getStringBounds(slice, awtContext()).width
         return fm.toFloat()
@@ -563,7 +564,7 @@ open class Paint(flags: Int = 0) {
             bounds.set(0, 0, 0, 0)
             return
         }
-        val slice = text.substring(start.coerceIn(0, length), end.coerceIn(0, length))
+        val slice = source.substring(start.coerceIn(0, length), end.coerceIn(0, length))
         val metrics = awtFont().getStringBounds(slice, awtContext()).bounds2D
         bounds.set(
             metrics.x.toInt(),
