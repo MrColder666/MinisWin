@@ -38,6 +38,7 @@ object MediaStore {
         const val DATA = "_data"
         const val WIDTH = "width"
         const val HEIGHT = "height"
+        const val IS_PENDING = "is_pending"
     }
 
     /**
@@ -60,6 +61,7 @@ object MediaStore {
             const val DATA = MediaColumns.DATA
             const val WIDTH = MediaColumns.WIDTH
             const val HEIGHT = MediaColumns.HEIGHT
+            const val IS_PENDING = MediaColumns.IS_PENDING
         }
 
         @JvmStatic
@@ -79,6 +81,7 @@ object MediaStore {
             const val MIME_TYPE = MediaColumns.MIME_TYPE
             const val RELATIVE_PATH = MediaColumns.RELATIVE_PATH
             const val DATA = MediaColumns.DATA
+            const val IS_PENDING = MediaColumns.IS_PENDING
         }
     }
 
@@ -91,6 +94,7 @@ object MediaStore {
             const val MIME_TYPE = MediaColumns.MIME_TYPE
             const val RELATIVE_PATH = MediaColumns.RELATIVE_PATH
             const val DATA = MediaColumns.DATA
+            const val IS_PENDING = MediaColumns.IS_PENDING
         }
     }
 
@@ -104,6 +108,7 @@ object MediaStore {
             const val MIME_TYPE = MediaColumns.MIME_TYPE
             const val RELATIVE_PATH = MediaColumns.RELATIVE_PATH
             const val DATA = MediaColumns.DATA
+            const val IS_PENDING = MediaColumns.IS_PENDING
         }
     }
 }

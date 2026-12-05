@@ -13,7 +13,44 @@ open class PackageManager {
         var versionName: String? = null
         var versionCode: Long = 0
         var packageName: String = "com.openminis.app"
+
+        /** API 28+ alias for [versionCode]; upstream reads whichever applies. */
+        val longVersionCode: Long get() = versionCode
     }
+
+    /** Manifest metadata (`<meta-data>`); the desktop build has none. */
+    class ApplicationInfo {
+        var metaData: android.os.Bundle? = null
+        var packageName: String = "com.openminis.app"
+        var enabled: Boolean = true
+    }
+
+    /** API 33+ flag wrapper for the archive probe. */
+    class PackageInfoFlags private constructor(val value: Long) {
+        companion object {
+            @JvmStatic
+            fun of(mask: Long): PackageInfoFlags = PackageInfoFlags(mask)
+        }
+    }
+
+    open fun getApplicationInfo(packageName: String, flags: Int): ApplicationInfo = ApplicationInfo().apply {
+        this.packageName = packageName
+    }
+
+    /**
+     * Upstream inspects a downloaded APK to refuse a mismatched package. On
+     * Windows the update is an MSI, so there is no archive to read: the caller
+     * gets null and installs the download as-is.
+     */
+    open fun getPackageArchiveInfo(archiveFilePath: String, flags: Int): PackageInfo? = null
+
+    open fun getPackageArchiveInfo(archiveFilePath: String, flags: PackageInfoFlags): PackageInfo? = null
+
+    /** Sideloading has no per-app toggle on Windows. */
+    open fun canRequestPackageInstalls(): Boolean = true
+
+    /** No launcher component to enable/disable on the desktop. */
+    open fun setComponentEnabledSetting(componentName: android.content.ComponentName?, newState: Int, flags: Int) = Unit
 
     open fun getPackageInfo(packageName: String, flags: Int): PackageInfo = PackageInfo().apply {
         this.packageName = packageName

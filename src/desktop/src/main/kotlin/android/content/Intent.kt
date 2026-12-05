@@ -62,6 +62,26 @@ class Intent(var action: String? = null, var data: android.net.Uri? = null) {
     }
     fun getType(): String? = type
     fun addCategory(category: String?) = apply { categories += category ?: return@apply }
+
+    /** Upstream wraps ACTION_SEND in a mailto: selector; kept as a plain field. */
+    var selector: android.content.Intent? = null
+
+    fun setSelector(sel: android.content.Intent?) = apply { selector = sel }
+
+    /**
+     * No package on Windows resolves intent filters, so resolution always
+     * fails; callers take their "no handler, fall back" branch — which is what
+     * the desktop does anyway (it opens URLs in the system browser).
+     */
+    fun resolveActivity(pm: android.content.pm.PackageManager?): android.content.ComponentName? = null
+
+    companion object {
+        const val URI_INTENT_SCHEME = 1
+
+        @JvmStatic
+        fun parseUri(uri: String?, flags: Int): android.content.Intent? =
+            uri?.let { Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(it)) }
+    }
     fun getCategories(): Set<String>? = categories
     fun hasCategory(category: String?): Boolean = categories?.contains(category) == true
     fun setFlags(flags: Int) = apply { this.flags = flags }
@@ -148,6 +168,20 @@ class ContentResolver {
 
     fun openOutputStream(uri: android.net.Uri): java.io.OutputStream =
         java.io.FileOutputStream(java.io.File(java.net.URI(uri.toString())))
+
+    /** Upstream calls the truncate-mode overload when publishing MediaStore rows. */
+    fun openOutputStream(uri: android.net.Uri, mode: String?): java.io.OutputStream =
+        openOutputStream(uri)
+
+    /** No content providers on the desktop: the row cannot be created. */
+    fun insert(uri: android.net.Uri, values: android.content.ContentValues?): android.net.Uri? = null
+
+    fun update(
+        uri: android.net.Uri,
+        values: android.content.ContentValues?,
+        selection: String?,
+        selectionArgs: Array<out String>?,
+    ): Int = 0
 
     /**
      * Query a content provider. The desktop build has no providers, so this

@@ -224,6 +224,15 @@ open class AlertDialog protected constructor(private val context: Context) {
         fun setNeutralButton(text: CharSequence?, listener: ((Any?, Int) -> Unit)?): Builder =
             apply { dialog.neutral = text to listener?.let { l -> { l(dialog, BUTTON_NEUTRAL) } } }
 
+        fun setPositiveButton(resId: Int, listener: ((Any?, Int) -> Unit)?): Builder =
+            setPositiveButton(context.getString(resId), listener)
+
+        fun setNegativeButton(resId: Int, listener: ((Any?, Int) -> Unit)?): Builder =
+            setNegativeButton(context.getString(resId), listener)
+
+        fun setNeutralButton(resId: Int, listener: ((Any?, Int) -> Unit)?): Builder =
+            setNeutralButton(context.getString(resId), listener)
+
         fun setView(view: android.view.View?): Builder = this
         fun setOnCancelListener(listener: Any?) = this
 

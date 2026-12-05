@@ -34,6 +34,15 @@ open class TextView(context: Context) : View(context) {
         textSize = size
     }
 
+    /** Row styling: a plain TextView has no gravity/background on the desktop. */
+    var gravity: Int = 0
+
+    var background: Any? = null
+
+    fun setGravity(value: Int) {
+        gravity = value
+    }
+
     /** `TextView.setTextSize(unit, size)`: units are ignored, sp is assumed. */
     fun setTextSize(unit: Int, size: Float) {
         textSize = if (unit == android.util.TypedValue.COMPLEX_UNIT_PX) size else size
