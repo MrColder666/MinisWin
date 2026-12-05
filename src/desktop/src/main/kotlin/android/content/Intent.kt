@@ -75,13 +75,6 @@ class Intent(var action: String? = null, var data: android.net.Uri? = null) {
      */
     fun resolveActivity(pm: android.content.pm.PackageManager?): android.content.ComponentName? = null
 
-    companion object {
-        const val URI_INTENT_SCHEME = 1
-
-        @JvmStatic
-        fun parseUri(uri: String?, flags: Int): android.content.Intent? =
-            uri?.let { Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(it)) }
-    }
     fun getCategories(): Set<String>? = categories
     fun hasCategory(category: String?): Boolean = categories?.contains(category) == true
     fun setFlags(flags: Int) = apply { this.flags = flags }
@@ -101,6 +94,13 @@ class Intent(var action: String? = null, var data: android.net.Uri? = null) {
     override fun toString(): String = "Intent(${action ?: ""}, ${data ?: ""})"
 
     companion object {
+
+        const val URI_INTENT_SCHEME = 1
+
+        @JvmStatic
+        fun parseUri(uri: String?, flags: Int): android.content.Intent? =
+            uri?.let { Intent(ACTION_VIEW, android.net.Uri.parse(it)) }
+
         const val ACTION_MAIN = "android.intent.action.MAIN"
         const val ACTION_VIEW = "android.intent.action.VIEW"
         const val ACTION_SEND = "android.intent.action.SEND"
