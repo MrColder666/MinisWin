@@ -1,5 +1,11 @@
 # Changelog
 
+## [v0.2.1] — 2026-12-05
+
+### 修复
+- **文件选择器接上了**：上游通过 SAF 取文件，桌面端的 `DesktopFilePickers.handler` 一直是空，导致「从文件选择…」、图片附件、选择文件夹全部静默返回「取消」。现在装的是原生 Windows 对话框（`FileDialog`），目录选择用 `JFileChooser`。
+- 备份恢复的 `.minisbak` 导入因此可用（本地文件 / 本地文件夹目的地）。
+
 ## [v0.2.0] — 2026-12-05
 
 首个可安装的 Windows 构建：**上游 OpenMinis `0-beta-build48` 的 UI 与功能原样编译**，不是重画。

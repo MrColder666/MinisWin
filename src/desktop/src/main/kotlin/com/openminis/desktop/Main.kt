@@ -8,13 +8,21 @@ import androidx.compose.ui.window.rememberWindowState
 import com.openminis.app.MinisApp
 import com.openminis.app.ui.navigation.AppNavigation
 import com.openminis.app.ui.theme.MinisTheme
+import com.openminis.desktop.platform.FilePickers
 
 /**
  * The Windows app: the upstream navigation graph, rendered by Compose
  * Multiplatform. Every screen is upstream's own code — this file only opens
  * the window and hands the app-level repositories to the graph.
  */
-fun main() = application {
+fun main() {
+    // Upstream picks files through SAF; on the desktop this installs the
+    // native Windows dialogs behind that contract.
+    FilePickers.install()
+    runApp()
+}
+
+private fun runApp() = application {
     Window(
         onCloseRequest = ::exitApplication,
         title = "Minis",

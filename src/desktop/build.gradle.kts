@@ -9,7 +9,7 @@ plugins {
 }
 
 group = "com.openminis"
-version = "0.2.0"
+version = "0.2.1"
 
 // The upstream UI libraries pull kotlin-stdlib 2.4.x, whose metadata a 2.2.20
 // compiler refuses to read. Pin the stdlib (and drop the legacy jdk7/jdk8
@@ -231,7 +231,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Minis"
-            packageVersion = "0.2.0"
+            packageVersion = "0.2.1"
             description = "Minis for Windows"
             vendor = "OpenMinis (GPLv3)"
             windows {
