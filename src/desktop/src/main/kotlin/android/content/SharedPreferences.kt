@@ -70,7 +70,7 @@ class FileSharedPreferences(private val file: File) : SharedPreferences {
     override fun getString(key: String, defValue: String?): String? = map[key] as? String ?: defValue
     @Suppress("UNCHECKED_CAST")
     override fun getStringSet(key: String, defValues: Set<String>?): MutableSet<String>? =
-        (map[key] as? Collection<*>)?.mapNotNull { it as? String }?.toMutableSet() ?: defValues
+        (map[key] as? Collection<*>)?.mapNotNull { it as? String }?.toMutableSet() ?: defValues?.toMutableSet()
     override fun getInt(key: String, defValue: Int): Int = (map[key] as? Number)?.toInt() ?: defValue
     override fun getLong(key: String, defValue: Long): Long = (map[key] as? Number)?.toLong() ?: defValue
     override fun getFloat(key: String, defValue: Float): Float = (map[key] as? Number)?.toFloat() ?: defValue
