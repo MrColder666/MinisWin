@@ -27,6 +27,8 @@ open class Context {
     open fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
         prefs.getOrPut(name) { FileSharedPreferences(root().resolve("prefs/$name.json").toFile()) }
 
+    open fun deleteSharedPreferences(name: String): Boolean = prefs.remove(name) != null
+
     open fun getString(resId: Int): String = com.openminis.app.R.strings[resId] ?: ""
 
     open fun getString(resId: Int, vararg formatArgs: Any?): String =

@@ -256,7 +256,6 @@ com/openminis/app/provider/voice/VoiceProvider.kt
 com/openminis/app/provider/voice/VoiceProviderFactory.kt
 com/openminis/app/provider/voice/VoiceProviderVendors.kt
 com/openminis/app/provider/xai/XAIModelsApi.kt
-com/openminis/app/providers/MinisDocumentsProvider.kt
 com/openminis/app/quota/QuotaAdapters.kt
 com/openminis/app/quota/QuotaHints.kt
 com/openminis/app/quota/QuotaModels.kt
@@ -283,7 +282,6 @@ com/openminis/app/share/PendingShare.kt
 com/openminis/app/share/SessionExporter.kt
 com/openminis/app/share/ShareCoordinator.kt
 com/openminis/app/share/ShareHandoffPolicy.kt
-com/openminis/app/share/ShareReceiverActivity.kt
 com/openminis/app/share/SharedShareStore.kt
 com/openminis/app/shared/JiebaEngine.kt
 com/openminis/app/shared/SentenceSplitter.kt

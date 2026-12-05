@@ -2,6 +2,11 @@ package android.os
 
 /** `android.os.Build` on the desktop: a fixed, modern API level. */
 object Build {
+
+    /** No Android ABI on the desktop; empty so callers fall through to their default. */
+    @JvmField
+    val SUPPORTED_ABIS: Array<String> = emptyArray()
+
     const val MANUFACTURER = "Microsoft"
     const val BRAND = "Windows"
     const val MODEL = "Desktop"

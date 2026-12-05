@@ -177,9 +177,14 @@ open class View(val context: Context) {
     open fun setEnabled(enabled: Boolean) { enabledValue = enabled }
     open fun isEnabled(): Boolean = enabledValue
     open fun setClickable(clickable: Boolean) { clickableValue = clickable }
-    open fun isClickable(): Boolean = clickableValue
+    open fun setPressed(pressed: Boolean) {}
+    var isClickable: Boolean
+        get() = clickableValue
+        set(value) { clickableValue = value }
     open fun setFocusable(focusable: Boolean) { focusableValue = focusable }
-    open fun isFocusable(): Boolean = focusableValue
+    var isFocusable: Boolean
+        get() = focusableValue
+        set(value) { focusableValue = value }
     open fun setFocusableInTouchMode(focusable: Boolean) { focusableValue = focusable }
     open fun requestFocus(): Boolean = true
     open fun requestFocus(direction: Int): Boolean = true
@@ -215,7 +220,7 @@ open class View(val context: Context) {
     open fun setAccessibilityDelegate(delegate: Any?) {}
     open fun setImportantForAccessibility(mode: Int) {}
     open fun getContext(): Context = context
-    open fun getRootView(): View = this
+    val rootView: View get() = this
     open fun findViewById(id: Int): View? = if (idValue == id) this else null
     open fun setOnKeyListener(listener: Any?) {}
     open fun setOnDragListener(listener: Any?) {}

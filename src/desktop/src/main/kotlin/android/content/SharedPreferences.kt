@@ -8,13 +8,16 @@ import java.io.File
  */
 interface SharedPreferences {
     fun getString(key: String, defValue: String?): String?
-    fun getStringSet(key: String, defValues: MutableSet<String>?): MutableSet<String>?
+    fun getStringSet(key: String, defValues: Set<String>?): MutableSet<String>?
     fun getInt(key: String, defValue: Int): Int
     fun getLong(key: String, defValue: Long): Long
     fun getFloat(key: String, defValue: Float): Float
     fun getBoolean(key: String, defValue: Boolean): Boolean
     fun contains(key: String): Boolean
     fun getAll(): MutableMap<String, *>
+
+    /** Android spells the whole map `all()` in the platform source; ported code reads it that way. */
+    fun all(): Map<String, Any?> = getAll() as Map<String, Any?>
     fun edit(): Editor
     fun registerOnSharedPreferenceChangeListener(listener: OnSharedPreferenceChangeListener)
     fun unregisterOnSharedPreferenceChangeListener(listener: OnSharedPreferenceChangeListener)
@@ -66,7 +69,7 @@ class FileSharedPreferences(private val file: File) : SharedPreferences {
 
     override fun getString(key: String, defValue: String?): String? = map[key] as? String ?: defValue
     @Suppress("UNCHECKED_CAST")
-    override fun getStringSet(key: String, defValues: MutableSet<String>?): MutableSet<String>? =
+    override fun getStringSet(key: String, defValues: Set<String>?): MutableSet<String>? =
         (map[key] as? Collection<*>)?.mapNotNull { it as? String }?.toMutableSet() ?: defValues
     override fun getInt(key: String, defValue: Int): Int = (map[key] as? Number)?.toInt() ?: defValue
     override fun getLong(key: String, defValue: Long): Long = (map[key] as? Number)?.toLong() ?: defValue

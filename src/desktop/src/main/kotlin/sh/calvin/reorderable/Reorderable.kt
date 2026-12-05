@@ -61,3 +61,23 @@ fun ReorderableItem(
     // LazyItemScope on the desktop.
     content(DesktopReorderableScope, Unit)
 }
+
+/**
+ * The non-lazy equivalent of the library's `ReorderableColumn`: a plain `Column`
+ * whose rows are rendered in order. Drag-to-reorder is not implemented on the
+ * desktop port, so [onSettle] is never called and `isDragging` is always false —
+ * the rendering, which is what the screens rely on, is identical.
+ */
+@Composable
+fun <T> ReorderableColumn(
+    list: List<T>,
+    modifier: Modifier = Modifier,
+    onSettle: (fromIndex: Int, toIndex: Int) -> Unit = { _, _ -> },
+    content: @Composable (index: Int, item: T, isDragging: Boolean) -> Unit,
+) {
+    androidx.compose.foundation.layout.Column(modifier = modifier) {
+        list.forEachIndexed { index, item ->
+            androidx.compose.runtime.key(item) { content(index, item, false) }
+        }
+    }
+}
