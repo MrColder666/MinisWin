@@ -601,3 +601,6 @@ com/openminis/app/util/EncryptedPrefsFactory.kt
 com/openminis/app/debug/HeadlessChatRunner.kt
 com/openminis/app/ui/settings/backup/BackupViewModel.kt
 com/openminis/app/ui/settings/backup/RcloneDestinationsViewModel.kt
+com/openminis/app/debug/LLMRequestLog.kt
+com/openminis/app/ui/sandbox/FileBrowserDeletePolicy.kt
+com/openminis/app/ui/browser/BrowserExternalSchemeHandler.kt
