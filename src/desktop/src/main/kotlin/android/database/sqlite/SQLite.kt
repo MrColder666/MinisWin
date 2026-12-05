@@ -42,7 +42,7 @@ open class SQLiteDatabase internal constructor(private val path: String) {
         android.util.Log.d(TAG, "execSQL (desktop no-op store): $sql")
     }
 
-    open fun execSQL(sql: String, bindArgs: Array<Any?>) = execSQL(sql)
+    open fun execSQL(sql: String, bindArgs: Array<out Any?>) = execSQL(sql)
 
     open fun rawQuery(sql: String, selectionArgs: Array<String>?): Cursor =
         EmptyCursor(columnsOf(sql))
