@@ -73,9 +73,6 @@ dependencies {
     implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
     implementation("com.mikepenz:multiplatform-markdown-renderer-m3:0.46.0")
 
-    // ViewModel / lifecycle for Compose Desktop (same androidx.lifecycle packages).
-    implementation("org.jetbrains.androidx.lifecycle:lifecycle-viewmodel-compose:2.11.0")
-    implementation("org.jetbrains.androidx.lifecycle:lifecycle-runtime-compose:2.11.0")
 
     // Room's multiplatform runtime: upstream's entities and DAOs are compiled
     // unchanged, the desktop declarations live in desktop/data/MinDatabase.kt.
