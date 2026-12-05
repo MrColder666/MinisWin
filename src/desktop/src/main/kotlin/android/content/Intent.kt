@@ -143,6 +143,18 @@ class ContentResolver {
     fun openOutputStream(uri: android.net.Uri): java.io.OutputStream =
         java.io.FileOutputStream(java.io.File(java.net.URI(uri.toString())))
 
+    /**
+     * Query a content provider. The desktop build has no providers, so this
+     * returns null and callers take their "not found" branch.
+     */
+    fun query(
+        uri: android.net.Uri,
+        projection: Array<out String>?,
+        selection: String?,
+        selectionArgs: Array<out String>?,
+        sortOrder: String?,
+    ): android.database.Cursor? = null
+
     fun getType(uri: android.net.Uri): String? =
         java.net.URLConnection.guessContentTypeFromName(uri.lastPathSegment ?: "")
 }

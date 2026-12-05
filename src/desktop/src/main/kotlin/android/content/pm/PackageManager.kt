@@ -21,6 +21,8 @@ open class PackageManager {
     open fun getApplicationLabel(info: Any?): CharSequence = "Minis"
 
     companion object {
+        const val PERMISSION_GRANTED = 0
+        const val PERMISSION_DENIED = -1
         const val GET_META_DATA = 128
         const val GET_SIGNATURES = 64
     }

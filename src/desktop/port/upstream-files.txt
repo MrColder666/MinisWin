@@ -597,3 +597,4 @@ com/openminis/app/speech/correction/VoiceCorrectionDiff.kt
 com/openminis/app/speech/correction/VoiceCorrectionEngine.kt
 com/openminis/app/speech/correction/VoiceCorrectionRecorder.kt
 com/openminis/app/ui/browser/BrowserSheet.kt
+com/openminis/app/ui/sandbox/FileBrowserViewModel.kt
