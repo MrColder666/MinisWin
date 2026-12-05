@@ -15,7 +15,7 @@ class LocaleList private constructor(private val delegate: java.util.LocaleList)
 
     fun isEmpty(): Boolean = delegate.isEmpty
 
-    fun get(index: Int): Locale? = delegate.get(index)
+    operator fun get(index: Int): Locale = delegate.get(index) ?: Locale.getDefault()
 
     fun indexOf(locale: Locale?): Int = delegate.indexOf(locale)
 
