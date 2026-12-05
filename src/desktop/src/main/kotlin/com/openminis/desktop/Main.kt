@@ -11,6 +11,7 @@ import com.openminis.app.logging.AppLogger
 import com.openminis.app.ui.navigation.AppNavigation
 import com.openminis.app.ui.theme.MinisTheme
 import com.openminis.desktop.web.CefBrowserEngine
+import com.openminis.desktop.platform.ComputerUse
 import com.openminis.desktop.platform.FilePickers
 
 /**
@@ -27,6 +28,10 @@ fun main() {
     // and if it cannot start the engine answers a readable error per action
     // instead of the app failing to launch.
     CefBrowserEngine.install()
+    // Native computer-use helper (screenshot / mouse / keyboard / UIA) plus the
+    // skill that teaches the agent how to drive it. Installed next to the data
+    // directory and added to every shell command's PATH.
+    ComputerUse.install(com.openminis.app.BuildConfig.VERSION_NAME)
     runApp()
 }
 

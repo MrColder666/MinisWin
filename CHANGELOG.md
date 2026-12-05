@@ -1,5 +1,18 @@
 # Changelog
 
+## [v0.5.0] — 2026-12-06
+
+### 新增
+- **原生 computer use**：内置 `minis-computer`（`%LOCALAPPDATA%\Minis\bin`），agent 通过 `shell_execute` 直接操作真实桌面：
+  `screenshot`（全屏/指定窗口）、`click`/`move`/`drag`/`scroll`、`type`/`key`（SendKeys）、`windows`（枚举窗口）、
+  `focus`（激活窗口）、`uia`（UI Automation 控件树，按控件而不是坐标点击）、`size`。
+- 随包附带 `computer-use` skill，教模型何时用、如何「先截图 → 读控件树 → 点击 → 再截图验证」。
+- 每条 shell 命令的 `PATH` 自动带上该目录，命令在任意工作目录下都能直接调用。
+
+### 说明
+- 底层是 PowerShell + .NET（`System.Drawing` 截屏、`user32` 注入鼠标键盘、`UIAutomationClient` 读控件树），不额外打包依赖。
+- UAC 安全桌面上的窗口普通权限点不到；破坏性操作由 skill 约定先询问用户。
+
 ## [v0.4.0] — 2026-12-06
 
 `browser_use` 在 Windows 上**真的能用了**（里程碑 M2）：22 个动作全部由内嵌 Chromium 执行，没有一个返回“不支持”。

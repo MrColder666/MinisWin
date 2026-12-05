@@ -120,6 +120,14 @@ object ExecutionCoordinator {
                 ProcessBuilder(shell, "-c", command)
                     .directory(workingDirectory())
                     .redirectErrorStream(true)
+                    .also { pb ->
+                        // The agent's native helpers (minis-computer, …) live in the app's
+                        // bin directory; put it on PATH so they resolve from any shell.
+                        runCatching {
+                            pb.environment()["PATH"] = com.openminis.desktop.platform.ComputerUse
+                                .withPath(pb.environment()["PATH"])
+                        }
+                    }
                     .start()
             } catch (e: Exception) {
                 return@withContext CommandResult(
