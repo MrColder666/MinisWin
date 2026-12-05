@@ -598,3 +598,7 @@ com/openminis/app/speech/correction/VoiceCorrectionEngine.kt
 com/openminis/app/speech/correction/VoiceCorrectionRecorder.kt
 com/openminis/app/ui/browser/BrowserSheet.kt
 com/openminis/app/ui/sandbox/FileBrowserViewModel.kt
+com/openminis/app/util/EncryptedPrefsFactory.kt
+com/openminis/app/debug/HeadlessChatRunner.kt
+com/openminis/app/ui/settings/backup/BackupViewModel.kt
+com/openminis/app/ui/settings/backup/RcloneDestinationsViewModel.kt

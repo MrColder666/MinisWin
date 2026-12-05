@@ -50,6 +50,25 @@ class Bitmap private constructor(val image: BufferedImage) {
 
         fun wrap(image: BufferedImage): Bitmap = Bitmap(image)
 
+        /** `Bitmap.createBitmap(src, x, y, w, h)` — Android crops into a new bitmap. */
+        fun createBitmap(src: Bitmap, x: Int, y: Int, width: Int, height: Int): Bitmap {
+            val w = width.coerceAtLeast(1)
+            val h = height.coerceAtLeast(1)
+            val out = BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB)
+            out.createGraphics().apply {
+                drawImage(src.image, 0, 0, w, h, x, y, x + w, y + h, null)
+                dispose()
+            }
+            return Bitmap(out)
+        }
+
+        fun createBitmap(src: Bitmap): Bitmap = createBitmap(src, 0, 0, src.width, src.height)
+
+        fun createBitmap(src: Bitmap, config: Config?): Bitmap = createBitmap(src)
+
+        fun createBitmap(width: Int, height: Int, config: Config, hasAlpha: Boolean): Bitmap =
+            createBitmap(width, height, config)
+
         private fun deepCopy(src: BufferedImage): BufferedImage {
             val out = BufferedImage(src.width, src.height, BufferedImage.TYPE_INT_ARGB)
             out.createGraphics().apply { drawImage(src, 0, 0, null); dispose() }
