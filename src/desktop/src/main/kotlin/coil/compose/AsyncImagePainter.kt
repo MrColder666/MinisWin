@@ -140,7 +140,7 @@ internal fun Any?.toImageRequest(context: android.content.Context): ImageRequest
  * the same reason).
  */
 internal fun Drawable.toImageBitmapOrNull(): ImageBitmap? {
-    val bitmap: Bitmap? = when (this) {
+    val bitmap = when (this) {
         is BitmapDrawable -> getBitmap()
         else -> runCatching {
             javaClass.getMethod("getBitmap").invoke(this) as? Bitmap

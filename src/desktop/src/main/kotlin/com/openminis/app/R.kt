@@ -1,6 +1,6 @@
 package com.openminis.app
 
-/** Generated from src/android/app/src/main/res/values/*.xml — ids and default strings. */
+/** Generated from the upstream res/values xml files — ids and default strings. */
 object R {
     object string {
         const val app_name = 2131689472
