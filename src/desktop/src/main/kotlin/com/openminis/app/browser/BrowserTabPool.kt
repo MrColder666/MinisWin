@@ -149,26 +149,6 @@ class BrowserTabPool(private val context: Context) {
 
     /** Tab ids, for the UI's selected-tab lookup. */
     fun tabForUI(): Tab? = _tabs.value.firstOrNull { it.id == _selectedTabId.value } ?: _tabs.value.lastOrNull()
-}
-
-/** One row in the browser downloads sheet. */
-data class DownloadEntry(
-    val fileName: String,
-    val progress: Float = 0f,
-    val done: Boolean = false,
-    var seen: Boolean = false,
-)
-
-/** Progress banner state while a download runs. */
-data class DownloadUiState(
-    val filename: String,
-    val progress: Float,
-)
-
-/** Desktop has no WebView; the sheet renders this handle's URL instead. */
-class BrowserWebViewHandle internal constructor(private val manager: BrowserUseManager) {
-    val url: String get() = manager.currentURL.value
-}
 
     // -- Tab lifecycle --------------------------------------------------------
 
@@ -342,4 +322,23 @@ class BrowserWebViewHandle internal constructor(private val manager: BrowserUseM
     fun resolveTab(tabId: Int?): Tab? = _tabs.value.firstOrNull { it.id == tabId }
         ?: _tabs.value.firstOrNull { it.id == _selectedTabId.value }
         ?: _tabs.value.firstOrNull()
+}
+
+/** One row in the browser downloads sheet. */
+data class DownloadEntry(
+    val fileName: String,
+    val progress: Float = 0f,
+    val done: Boolean = false,
+    var seen: Boolean = false,
+)
+
+/** Progress banner state while a download runs. */
+data class DownloadUiState(
+    val filename: String,
+    val progress: Float,
+)
+
+/** Desktop has no WebView; the sheet renders this handle's URL instead. */
+class BrowserWebViewHandle internal constructor(private val manager: BrowserUseManager) {
+    val url: String get() = manager.currentURL.value
 }
