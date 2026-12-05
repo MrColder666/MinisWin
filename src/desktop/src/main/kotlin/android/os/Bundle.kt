@@ -17,6 +17,12 @@ class Bundle {
     fun getLong(key: String, defValue: Long = 0L): Long = (map[key] as? Number)?.toLong() ?: defValue
     fun getBoolean(key: String, defValue: Boolean = false): Boolean = map[key] as? Boolean ?: defValue
     fun containsKey(key: String): Boolean = map.containsKey(key)
+    fun getStringArrayList(key: String): ArrayList<String>? = map[key] as? ArrayList<String>
+    fun getCharSequence(key: String): CharSequence? = map[key] as? CharSequence
+    fun getSerializable(key: String): Any? = map[key]
+    fun getParcelable(key: String): Any? = map[key]
+    fun keySet(): Set<String> = map.keys
+    fun remove(key: String) { map.remove(key) }
     fun isEmpty(): Boolean = map.isEmpty()
     fun all(): Map<String, Any?> = map
     fun size(): Int = map.size

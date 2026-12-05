@@ -45,7 +45,31 @@ val syncUpstream = tasks.register<Sync>("syncUpstream") {
     from(upstreamRoot) { include(upstreamFiles) }
     into(layout.buildDirectory.dir("upstream-src"))
     doLast {
-        // The only rewrite applied to copied upstream code.
+        // Second mechanical rewrite: route arguments.
+        // With Compose Multiplatform navigation, `NavBackStackEntry.arguments` is an
+        // `androidx.savedstate.SavedState`, not an `android.os.Bundle`, and SavedState
+        // carries no typed getters. They are provided as extensions in
+        // src/main/kotlin/androidx/savedstate/SavedStateGetters.kt — and an extension
+        // only resolves where it is imported, so the import is inserted into any copied
+        // file that reads `arguments?.getX(...)`. Nothing else in the file changes, and
+        // an unused import is only a warning.
+        val savedStateImports = listOf(
+            "getString", "getInt", "getLong", "getBoolean", "getFloat",
+            "getStringArrayList", "getCharSequence", "containsKey",
+        ).joinToString("\n") { "import androidx.savedstate.$it" }
+        layout.buildDirectory.dir("upstream-src").get().asFile.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .forEach { file ->
+                val text = file.readText()
+                if (!text.contains("arguments") || text.contains("import androidx.savedstate.")) return@forEach
+                val pkgEnd = text.indexOf('\n', text.indexOf("package "))
+                if (pkgEnd < 0) return@forEach
+                file.writeText(
+                    text.substring(0, pkgEnd + 1) + savedStateImports + "\n" + text.substring(pkgEnd + 1),
+                )
+            }
+
+        // Third rewrite: ChatDao.
         // ChatDao declares three `@RawQuery` methods taking Android's
         // SupportSQLiteQuery; Room's multiplatform runtime takes
         // androidx.room.RoomRawQuery instead. Same shape (sql + bind args),
