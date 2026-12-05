@@ -56,7 +56,7 @@ jobs:
           }
           $bundle = $dll.DirectoryName
           Write-Host "Chromium bundle: $bundle"
-          foreach ($needed in @("libcef.dll", "jcef.dll", "chrome_elf.dll", "cef.pak", "icudtl.dat")) {
+          foreach ($needed in @("libcef.dll", "jcef.dll", "chrome_elf.dll", "icudtl.dat")) {
             if (-not (Test-Path (Join-Path $bundle $needed))) {
               Write-Host "::error::$needed missing from $bundle"
               exit 1

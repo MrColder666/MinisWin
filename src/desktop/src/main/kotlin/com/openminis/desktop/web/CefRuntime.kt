@@ -332,10 +332,15 @@ object CefRuntime {
         return if (Files.isDirectory(path)) path else path.parent
     }
 
+    /**
+     * A complete JCEF bundle: the two libraries jcefmaven loads by absolute path
+     * plus the data file CEF cannot start without. (`cef.pak` is deliberately not
+     * required — the Chromium 152 bundle ships `chrome_*_percent.pak` instead.)
+     */
     private fun looksLikeBundle(dir: Path): Boolean =
         Files.isRegularFile(dir.resolve("libcef.dll")) &&
             Files.isRegularFile(dir.resolve("jcef.dll")) &&
-            Files.isRegularFile(dir.resolve("cef.pak"))
+            Files.isRegularFile(dir.resolve("icudtl.dat"))
 
     // ---------------------------------------------------------------- handlers
 
