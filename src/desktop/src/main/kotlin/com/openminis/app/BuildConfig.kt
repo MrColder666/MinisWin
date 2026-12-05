@@ -16,8 +16,8 @@ object BuildConfig {
      * badge and "skip this version" in `UpdateStateStore` compare these
      * integers, while the update itself is decided by [VERSION_NAME].
      */
-    const val VERSION_CODE = 200
-    const val VERSION_NAME = "0.2.1"
+    const val VERSION_CODE = 300
+    const val VERSION_NAME = "0.3.0"
     const val RELEASE_REPO = "MrColder666/MinisWin"
     const val UPDATE_CHANNEL = "stable"
     const val SELF_UPDATE = true

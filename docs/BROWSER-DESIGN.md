@@ -66,8 +66,25 @@ JCEF 初始化失败（缺 VC++ 运行库、被杀软拦截）时，退回当前
 
 ## 里程碑
 
-1. **M1**：JCEF 依赖 + 打包 native + 一个能加载 URL 的 `SwingPanel` 组件（替换 `BrowserWebView` 占位）
+1. **M1（已完成，v0.3.0）**：JCEF 依赖 + 打包 native + 一个能加载 URL 的 `SwingPanel` 组件（替换 `BrowserWebView` 占位）
 2. **M2**：标签池接 `CefBrowser`；`navigate/back/forward/reload/screenshot` 真跑通
 3. **M3**：DOM 类动作（`get_text`/`execute_js`/`find_elements`/`click`/`type`/`scroll`）
 4. **M4**：`minis://` scheme + 下载 + cookie + 历史
 5. **M5**：KaTeX 渲染服务 + 网页预览切到真浏览器
+
+## M1 实现说明（v0.3.0）
+
+- 依赖：`me.friwi:jcefmaven:152.0.6`（jcef-api 的 `release_tag` 是
+  `jcef-17e805a+cef-152.0.6+g708dc14+chromium-152.0.7977.83`；原生包 `me.friwi:jcef-natives-windows-amd64`
+  就发布在这个 tag 下，不是 152.0.6）。
+- 打包：`fetchJcefNatives`（下载 ~170 MB jar）→ `unpackJcefNatives`（取出其中的 `.tar.gz`）→
+  `unpackJcefBundle`（解包到 `build/jcef`，补 `install.lock`）→ `prepareJcefAppResources`
+  （摆成 `build/jcef-app-resources/windows/jcef`，即 jpackage 的 `appResourcesRootDir`）。
+  安装后落在 `$APPDIR/jcef`，`CefRuntime` 用 `compose.application.resources.dir` 找到它，
+  并 `setSkipInstallation(true)`，运行期**不检查、不下载、不删目录**。
+- 运行期：`com.openminis.desktop.web.CefRuntime`（单例、后台线程初始化、失败只记录原因）+
+  `CefBrowserSurface`（`SwingPanel` + `DisposableEffect`，AWT 线程上创建/关闭）。
+- 兜底：起不来就退回占位视图（URL + 系统浏览器），应用照常启动。
+- M2 待办：`BrowserTabPool` 为每个标签持有 `CefBrowser`（切换只换组件、不重建），
+  agent 标签走 OSR（`CefRenderHandler` → 像素 → `createScreenshot` 也可用于可见标签），
+  `BrowserUseManager.engine` 接到真实浏览器上。

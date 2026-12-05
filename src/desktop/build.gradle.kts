@@ -1,4 +1,8 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import java.io.BufferedOutputStream
+import java.io.File
+import java.io.FileOutputStream
+import java.net.URI
 
 plugins {
     kotlin("jvm") version "2.2.20"
@@ -9,7 +13,7 @@ plugins {
 }
 
 group = "com.openminis"
-version = "0.2.1"
+version = "0.3.0"
 
 // The upstream UI libraries pull kotlin-stdlib 2.4.x, whose metadata a 2.2.20
 // compiler refuses to read. Pin the stdlib (and drop the legacy jdk7/jdk8
@@ -185,7 +189,124 @@ val syncUpstream = tasks.register<Sync>("syncUpstream") {
     }
 }
 
+/**
+ * Embedded Chromium (JCEF) — see docs/BROWSER-DESIGN.md.
+ *
+ * `me.friwi:jcefmaven` is only the Java bootstrap (CefAppBuilder + the org.cef
+ * API); the ~450 MB of Chromium itself lives in a per-platform "natives"
+ * artifact. jcefmaven normally downloads that artifact on first launch — the
+ * installed app must never do that, so the bundle is fetched and unpacked here,
+ * at build time, and shipped inside the app image:
+ *
+ *   build/jcef                     the unpacked bundle = jcefmaven's "install dir"
+ *                                  (CefAppBuilder.setInstallDir), plus the
+ *                                  `install.lock` marker jcefmaven writes itself
+ *                                  after a successful install
+ *   build/jcef-app-resources/windows/jcef   the same tree laid out for jpackage's
+ *                                  appResourcesRootDir, so the packaged app finds
+ *                                  it at $APPDIR/jcef and never touches the network
+ *
+ * The natives artifact is published under jcef-api's `release_tag`
+ * (from build_meta.json inside the jcef-api jar), *not* under the jcefmaven
+ * version 152.0.6:
+ *   me.friwi:jcef-natives-windows-amd64:jcef-17e805a+cef-152.0.6+g708dc14+chromium-152.0.7977.83
+ */
+val jcefVersion = "152.0.6"
+val jcefPlatform = "windows-amd64"
+val jcefNativesTag = "jcef-17e805a+cef-152.0.6+g708dc14+chromium-152.0.7977.83"
+val jcefNativesJar = layout.buildDirectory.file("jcef-cache/jcef-natives-$jcefPlatform-$jcefNativesTag.jar")
+val jcefBundleDir = layout.buildDirectory.dir("jcef")
+val jcefAppResourcesDir = layout.buildDirectory.dir("jcef-app-resources")
+
+val fetchJcefNatives = tasks.register("fetchJcefNatives") {
+    group = "jcef"
+    description = "Fetch the JCEF native bundle jar (~170 MB) from Maven Central into build/jcef-cache."
+    val jar = jcefNativesJar.get().asFile
+    outputs.file(jar)
+    doLast {
+        // A jar this big is either complete or clearly broken; the download goes
+        // through a .part file so an interrupted run never leaves a usable name.
+        if (jar.isFile && jar.length() > 100L * 1024 * 1024) {
+            logger.lifecycle("jcef: cached ${jar.name} (${jar.length() / (1024 * 1024)} MB)")
+            return@doLast
+        }
+        jar.parentFile.mkdirs()
+        val url = URI.create(
+            "https://repo1.maven.org/maven2/me/friwi/jcef-natives-$jcefPlatform/$jcefNativesTag/" +
+                "jcef-natives-$jcefPlatform-$jcefNativesTag.jar",
+        ).toURL()
+        logger.lifecycle("jcef: downloading $url")
+        val part = File(jar.parentFile, jar.name + ".part")
+        url.openConnection().apply {
+            connectTimeout = 30_000
+            readTimeout = 180_000
+        }.getInputStream().use { input ->
+            BufferedOutputStream(FileOutputStream(part)).use { out ->
+                val buffer = ByteArray(1 shl 16)
+                var total = 0L
+                var reported = 0L
+                while (true) {
+                    val read = input.read(buffer)
+                    if (read < 0) break
+                    out.write(buffer, 0, read)
+                    total += read
+                    if (total - reported > 32L * 1024 * 1024) {
+                        reported = total
+                        logger.lifecycle("jcef: ${total / (1024 * 1024)} MB")
+                    }
+                }
+            }
+        }
+        if (part.length() < 100L * 1024 * 1024) {
+            throw GradleException("jcef: downloaded bundle is too small (${part.length()} bytes)")
+        }
+        part.renameTo(jar)
+        logger.lifecycle("jcef: fetched ${jar.length() / (1024 * 1024)} MB")
+    }
+}
+
+/** The natives jar holds exactly one entry: the .tar.gz with the whole Chromium bundle. */
+val unpackJcefNatives = tasks.register<Copy>("unpackJcefNatives") {
+    group = "jcef"
+    description = "Extract the .tar.gz out of the JCEF natives jar."
+    dependsOn(fetchJcefNatives)
+    from(zipTree(jcefNativesJar))
+    include("**/*.tar.gz")
+    into(layout.buildDirectory.dir("jcef-cache/jar"))
+}
+
+/** build/jcef == the directory jcefmaven would have produced on its own first launch. */
+val unpackJcefBundle = tasks.register<Copy>("unpackJcefBundle") {
+    group = "jcef"
+    description = "Unpack the Chromium bundle into build/jcef (jcefmaven's install dir)."
+    dependsOn(unpackJcefNatives)
+    val archive = layout.buildDirectory
+        .file("jcef-cache/jar/jcef-natives-$jcefPlatform-$jcefNativesTag.tar.gz").get().asFile
+    from(tarTree(resources.gzip(archive)))
+    into(jcefBundleDir)
+    doLast {
+        // jcefmaven's own install() creates this marker last; with it present
+        // CefInstallationChecker reports "already installed" and nothing is
+        // downloaded or deleted at runtime.
+        val lock = jcefBundleDir.get().file("install.lock").asFile
+        if (!lock.exists()) lock.writeText("")
+    }
+}
+
+/** jpackage's appResourcesRootDir expects <root>/{common,<os-id>}; id for Windows is "windows". */
+val prepareJcefAppResources = tasks.register<Sync>("prepareJcefAppResources") {
+    group = "jcef"
+    description = "Lay the Chromium bundle out for jpackage so it ships inside the app image."
+    dependsOn(unpackJcefBundle)
+    from(jcefBundleDir)
+    into(jcefAppResourcesDir.map { it.dir("windows/jcef") })
+}
+
 dependencies {
+    // JCEF through jcefmaven: a plain-Java bootstrap (no Kotlin metadata, so it
+    // is safe under this build's 2.2.20 compiler, unlike KCEF/compose-webview).
+    implementation("me.friwi:jcefmaven:$jcefVersion")
+
     implementation(compose.desktop.currentOs)
     implementation(compose.material3)
     // Icons are the only Compose multiplatform artifact JetBrains stopped
@@ -231,9 +352,13 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Minis"
-            packageVersion = "0.2.1"
+            packageVersion = "0.3.0"
             description = "Minis for Windows"
             vendor = "OpenMinis (GPLv3)"
+            // Chromium ships inside the image: <root>/windows/** is merged into
+            // $APPDIR, so the bundle lands at $APPDIR/jcef and CefRuntime finds it
+            // through the `compose.application.resources.dir` system property.
+            appResourcesRootDir.set(jcefAppResourcesDir)
             windows {
                 menuGroup = "Minis"
                 shortcut = true
@@ -243,4 +368,22 @@ compose.desktop {
             }
         }
     }
+}
+
+/**
+ * Everything that produces the app image needs the Chromium bundle laid out:
+ * `prepareAppResources` merges appResourcesRootDir into the image's resources
+ * dir, the `package*`/`createDistributable` tasks then copy it into the image.
+ * Nothing here is wired into `:compileKotlin`, so a plain compile never
+ * downloads 170 MB.
+ */
+tasks.matching { task ->
+    task.name != prepareJcefAppResources.name &&
+        (
+            task.name == "prepareAppResources" ||
+                task.name.startsWith("package") ||
+                task.name.startsWith("createDistributable")
+            )
+}.configureEach {
+    dependsOn(prepareJcefAppResources)
 }

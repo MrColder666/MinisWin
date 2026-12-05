@@ -1,20 +1,33 @@
 package com.openminis.app.browser
 
 import android.graphics.Bitmap
+import com.openminis.app.logging.AppLogger
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
 /**
+ * The live renderer behind one tab — implemented by the embedded Chromium view
+ * in `com.openminis.desktop.web`. Null while a tab has no mounted browser, which
+ * is why every method below keeps working on pure tab state in that case.
+ */
+interface TabRenderer {
+    fun loadURL(url: String)
+    fun stopLoading()
+    fun reload()
+    fun goBack()
+    fun goForward()
+    fun clearCache()
+}
+
+/**
  * Desktop replacement for upstream `browser/BrowserUseManager`, which is a thin
  * wrapper around one Android `WebView`.
  *
- * The Windows build has no WebView: page state is whatever a renderer installed
- * through [engine] reports. Everything the UI touches is preserved —
- * [currentURL] / [pageTitle] / [isLoading] / [canGoBack] / [canGoForward] flows,
- * `execute`, and [captureLiveSnapshot] — so `tab.manager.currentURL.value` and
- * the live-snapshot thumbnail keep compiling and, with an engine installed,
- * keep working.
+ * The Windows build hosts a real Chromium browser per mounted tab: the view sets
+ * [renderer] while it is on screen, and the navigation helpers below then drive
+ * that `CefBrowser`. With no renderer (Chromium unavailable, or the tab is not
+ * the visible one) the same calls only update state.
  */
 class BrowserUseManager {
 
@@ -44,41 +57,90 @@ class BrowserUseManager {
     /** Desktop stand-in for the tab's WebView. */
     val webView: BrowserWebViewHandle by lazy { BrowserWebViewHandle(this) }
 
-    /** Toolbar navigation. The headless engine is driven through [execute]. */
+    /**
+     * The Chromium browser currently mounted for this tab, when there is one.
+     * Set and cleared by the view (`desktop/web/CefBrowserSurface.kt`).
+     */
+    @Volatile
+    var renderer: TabRenderer? = null
+
+    /** Toolbar navigation: drives the mounted Chromium browser, if any. */
     fun loadURL(url: String) {
-        _currentURL.value = url
+        val target = url.trim()
+        _currentURL.value = target
+        val renderer = renderer ?: return
         _isLoading.value = true
+        runCatching { renderer.loadURL(target) }
+            .onFailure { AppLogger.warning("BrowserUseManager", "loadURL failed: ${it.message}") }
     }
 
     fun stopLoading() {
+        val renderer = renderer
+        if (renderer == null) {
+            _isLoading.value = false
+            return
+        }
+        runCatching { renderer.stopLoading() }
         _isLoading.value = false
     }
 
     fun reload() {
+        val renderer = renderer
+        if (renderer == null) {
+            _isLoading.value = true
+            return
+        }
         _isLoading.value = true
+        runCatching { renderer.reload() }
     }
 
     fun goBack() {
-        _canGoForward.value = true
-        _canGoBack.value = false
+        val renderer = renderer
+        if (renderer == null) {
+            _canGoForward.value = true
+            _canGoBack.value = false
+            return
+        }
+        runCatching { renderer.goBack() }
     }
 
     fun goForward() {
-        _canGoBack.value = true
-        _canGoForward.value = false
+        val renderer = renderer
+        if (renderer == null) {
+            _canGoBack.value = true
+            _canGoForward.value = false
+            return
+        }
+        runCatching { renderer.goForward() }
     }
 
-    /** Upstream clears cookies for the tab; headless tabs keep none. */
-    fun clearCache() = Unit
+    /** Upstream clears the tab's cache; the browser has no such method itself. */
+    fun clearCache() {
+        runCatching { renderer?.clearCache() }
+            .onFailure { AppLogger.warning("BrowserUseManager", "clearCache failed: ${it.message}") }
+    }
 
     fun setProfile(profile: UserAgentProfile) {
         _profile.value = profile
+        profile.userAgentString?.let { com.openminis.desktop.web.CefRuntime.setUserAgent(it) }
     }
 
     /** Test/UI hook: publish a URL the renderer reached. */
     fun publishUrl(url: String, title: String? = null) {
         _currentURL.value = url
         if (title != null) _pageTitle.value = title
+    }
+
+    /** Chromium's display handler: the page title changed. */
+    fun publishTitle(title: String) {
+        _pageTitle.value = title
+    }
+
+    /** Chromium's load handler: loading flag plus back/forward availability. */
+    fun publishNavState(isLoading: Boolean, canGoBack: Boolean, canGoForward: Boolean) {
+        _isLoading.value = isLoading
+        _canGoBack.value = canGoBack
+        _canGoForward.value = canGoForward
     }
 
     /**

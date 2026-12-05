@@ -338,7 +338,29 @@ data class DownloadUiState(
     val progress: Float,
 )
 
-/** Desktop has no WebView; the sheet renders this handle's URL instead. */
-class BrowserWebViewHandle internal constructor(private val manager: BrowserUseManager) {
+/**
+ * The Compose side's handle on one browser tab.
+ *
+ * Navigation runs through [BrowserUseManager], so the same call drives the real
+ * `CefBrowser` while the tab is mounted and only updates tab state while it is
+ * not (or while Chromium is unavailable) — see `desktop/web/CefBrowserSurface.kt`.
+ */
+class BrowserWebViewHandle internal constructor(internal val manager: BrowserUseManager) {
     val url: String get() = manager.currentURL.value
+    val title: String get() = manager.pageTitle.value
+    val isLoading: Boolean get() = manager.isLoading.value
+    val canGoBack: Boolean get() = manager.canGoBack.value
+    val canGoForward: Boolean get() = manager.canGoForward.value
+
+    fun loadURL(url: String) = manager.loadURL(url)
+
+    fun stopLoading() = manager.stopLoading()
+
+    fun reload() = manager.reload()
+
+    fun goBack() = manager.goBack()
+
+    fun goForward() = manager.goForward()
+
+    fun clearCache() = manager.clearCache()
 }

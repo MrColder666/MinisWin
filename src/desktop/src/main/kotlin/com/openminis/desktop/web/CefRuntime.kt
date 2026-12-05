@@ -1,0 +1,407 @@
+package com.openminis.desktop.web
+
+import com.openminis.app.logging.AppLogger
+import com.openminis.desktop.platform.AppPaths
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import me.friwi.jcefmaven.CefAppBuilder
+import me.friwi.jcefmaven.EnumProgress
+import me.friwi.jcefmaven.IProgressHandler
+import me.friwi.jcefmaven.MavenCefAppHandlerAdapter
+import org.cef.CefApp
+import org.cef.CefClient
+import org.cef.CefSettings
+import org.cef.browser.CefBrowser
+import org.cef.browser.CefFrame
+import org.cef.browser.CefRequestContext
+import org.cef.handler.CefDisplayHandlerAdapter
+import org.cef.handler.CefLifeSpanHandlerAdapter
+import org.cef.handler.CefLoadHandler
+import org.cef.handler.CefLoadHandlerAdapter
+import java.awt.Desktop
+import java.net.URI
+import java.nio.file.Files
+import java.nio.file.Path
+import java.nio.file.Paths
+import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import javax.swing.SwingUtilities
+
+/**
+ * The embedded Chromium, initialised once per process.
+ *
+ * JCEF itself is a native library that can only be brought up once, from any
+ * thread, and that fails on machines where it is not allowed to run (missing
+ * VC++ runtime, an antivirus blocking libcef.dll, a truncated bundle). None of
+ * that may take the app down: [init] records a reason and reports through
+ * [phase], and every caller keeps working without Chromium — see
+ * `BrowserWebView`, which then renders the system-browser fallback.
+ *
+ * The natives are shipped inside the app image (see build.gradle.kts: the
+ * `jcef` Gradle tasks). jcefmaven's own first-run download only happens when a
+ * bundle is missing from the image, and then it lands in
+ * %LOCALAPPDATA%\Minis\jcef\bundle with progress reported through [phase].
+ */
+object CefRuntime {
+
+    private const val TAG = "CefRuntime"
+
+    /**
+     * Chromium 152 is what jcefmaven 152.0.6 ships, so the UA says 152 rather
+     * than the 134 in `UserAgentProfile.DESKTOP_CHROME` — claiming an older
+     * Chromium makes some sites serve their "unsupported browser" page.
+     */
+    private const val DEFAULT_USER_AGENT =
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) " +
+            "Chrome/152.0.0.0 Safari/537.36 Minis/0.3.0"
+
+    /** What [init] is doing; the browser view renders each case differently. */
+    sealed interface Phase {
+        /** Nothing has been started yet. */
+        data object Idle : Phase
+
+        /** Starting up (or, on a machine without the bundled natives, downloading). */
+        data class Starting(val message: String, val percent: Int = -1) : Phase
+
+        /** Chromium is up and can host browsers. */
+        data class Ready(val version: String) : Phase
+
+        /** Chromium could not be started; [reason] is shown to the user and logged. */
+        data class Failed(val reason: String) : Phase
+    }
+
+    /** Page-level callbacks a client can install on its browsers. */
+    interface PageEvents {
+        fun onAddressChanged(url: String) {}
+        fun onTitleChanged(title: String) {}
+        fun onLoadingStateChanged(isLoading: Boolean, canGoBack: Boolean, canGoForward: Boolean) {}
+
+        /** The browser is gone; the owner may dispose the client it came from. */
+        fun onBrowserClosed() {}
+    }
+
+    private val _phase = MutableStateFlow<Phase>(Phase.Idle)
+
+    /** Startup state, collectable from Compose. */
+    val phase: StateFlow<Phase> = _phase.asStateFlow()
+
+    private val startLock = Any()
+    private var started = false
+    private val initFinished = CountDownLatch(1)
+
+    @Volatile
+    private var app: CefApp? = null
+
+    @Volatile
+    private var userAgent: String? = null
+
+    @Volatile
+    private var bundleDir: Path? = null
+
+    /** Clients handed out by [createClient]; jcefmaven only disposes the app itself. */
+    private val clients: MutableList<CefClient> = Collections.synchronizedList(mutableListOf())
+
+    /** True once Chromium is usable. */
+    val isAvailable: Boolean
+        get() = _phase.value is Phase.Ready
+
+    /** Why Chromium is unavailable, or null. */
+    val failureReason: String?
+        get() = (_phase.value as? Phase.Failed)?.reason
+
+    /** Chromium version string, e.g. "152.0.7977.83". */
+    val version: String?
+        get() = (_phase.value as? Phase.Ready)?.version
+
+    /** Directory the native libraries were loaded from, once known. */
+    val bundleDirectory: Path?
+        get() = bundleDir
+
+    /** Persistent profile (cookies, localStorage, caches) for every tab. */
+    val cacheDirectory: Path
+        get() = AppPaths.root.resolve("jcef").resolve("cache")
+
+    /**
+     * Starts Chromium in the background. Idempotent: the second call is a no-op
+     * and never starts a second CEF instance.
+     */
+    fun initAsync() {
+        start()
+    }
+
+    /**
+     * Starts Chromium and waits for the outcome.
+     *
+     * Never called on the AWT event thread with a wait: there it only kicks the
+     * work off and answers the current state, so the UI cannot freeze for the
+     * (up to two minutes of) download a broken install would trigger.
+     */
+    fun init(): Boolean {
+        start()
+        if (SwingUtilities.isEventDispatchThread()) return isAvailable
+        return awaitReady(180_000)
+    }
+
+    /** Waits (off the AWT thread) for startup to settle. */
+    fun awaitReady(timeoutMs: Long): Boolean {
+        if (_phase.value is Phase.Ready) return true
+        if (!started) start()
+        runCatching { initFinished.await(timeoutMs, TimeUnit.MILLISECONDS) }
+        return isAvailable
+    }
+
+    /**
+     * Sets the user agent for tabs created from now on. Applied to CEF's global
+     * request context when Chromium is already running (an override preference
+     * CEF understands), stored for startup otherwise.
+     */
+    fun setUserAgent(ua: String?) {
+        userAgent = ua
+        if (app == null || ua == null) return
+        runCatching {
+            CefRequestContext.getGlobalContext()?.setPreference("general.useragent.override", ua)
+        }.onFailure {
+            AppLogger.warning(TAG, "jcef: user agent override failed: ${it.message}")
+        }
+    }
+
+    /**
+     * A client for one browser. Null when Chromium is not up — callers fall back
+     * instead of guessing.
+     *
+     * [events] is optional: it is how a tab learns its URL/title/loading state.
+     */
+    fun createClient(events: PageEvents? = null): CefClient? {
+        val instance = app
+        if (instance == null) {
+            AppLogger.warning(TAG, "jcef: createClient before a successful init")
+            return null
+        }
+        return try {
+            val client = instance.createClient()
+            if (events != null) wireEvents(client, events)
+            clients.add(client)
+            client
+        } catch (t: Throwable) {
+            AppLogger.error(TAG, "jcef: createClient failed: ${t::class.simpleName}: ${t.message}")
+            null
+        }
+    }
+
+    /**
+     * Shuts Chromium down. jcefmaven already registers a JVM shutdown hook, so
+     * this exists for an orderly exit (and for tests) — an init after [dispose]
+     * cannot succeed, CEF is a once-per-process library.
+     */
+    fun dispose() {
+        val instance = app ?: return
+        app = null
+        runCatching { clients.toList().forEach { client -> runCatching { client.dispose() } } }
+        clients.clear()
+        runCatching { instance.dispose() }
+            .onFailure { AppLogger.warning(TAG, "jcef: dispose failed: ${it.message}") }
+        _phase.value = Phase.Idle
+    }
+
+    // ---------------------------------------------------------------- startup
+
+    private fun start() {
+        synchronized(startLock) {
+            if (started) return
+            started = true
+        }
+        Thread({ runInit() }, "cef-init").apply {
+            isDaemon = true
+            priority = Thread.NORM_PRIORITY - 1
+        }.start()
+    }
+
+    private fun runInit() {
+        val beganAt = System.currentTimeMillis()
+        _phase.value = Phase.Starting("Locating the Chromium bundle…")
+        try {
+            val bundled = findBundledBundle()
+            val installDir = bundled ?: AppPaths.root.resolve("jcef").resolve("bundle").also {
+                runCatching { Files.createDirectories(it) }
+            }
+            bundleDir = installDir
+            val shipped = bundled != null
+            AppLogger.info(TAG, "jcef: install dir $installDir (shipped with the app: $shipped)")
+
+            val builder = CefAppBuilder()
+            builder.setInstallDir(installDir.toFile())
+            if (shipped) {
+                // The image already holds an extracted, locked installation:
+                // skip every check so a stale bundle can never make the app
+                // download ~170 MB at launch.
+                builder.setSkipInstallation(true)
+            }
+            builder.setProgressHandler(
+                IProgressHandler { step, percent ->
+                    _phase.value = Phase.Starting(
+                        message = describe(step),
+                        percent = if (percent >= 0f) (percent * 100).toInt() else -1,
+                    )
+                },
+            )
+
+            val settings = builder.cefSettings
+            // Off-screen rendering must be enabled for the agent tabs of M2; a
+            // windowed browser still works with it on.
+            settings.windowless_rendering_enabled = true
+            settings.cache_path = cacheDirectory.toString()
+            settings.log_file = AppPaths.logs.resolve("jcef.log").toString()
+            settings.log_severity = CefSettings.LogSeverity.LOGSEVERITY_WARNING
+            settings.user_agent = userAgent ?: DEFAULT_USER_AGENT
+
+            builder.setAppHandler(object : MavenCefAppHandlerAdapter() {
+                override fun stateHasChanged(state: CefApp.CefAppState?) {
+                    AppLogger.info(TAG, "jcef: state $state")
+                }
+            })
+            // Chromium's own GPU sandbox is unhappy inside a JVM that already
+            // owns the process on some drivers; software compositing is a safer
+            // default for an app shell (it can be revisited once embedding is
+            // proven on real hardware).
+            builder.addJcefArgs("--disable-gpu-shader-disk-cache")
+
+            val instance = builder.build()
+            app = instance
+            val chrome = runCatching { instance.version?.chromeVersion }.getOrNull()
+            _phase.value = Phase.Ready(chrome ?: "unknown")
+            AppLogger.info(
+                TAG,
+                "jcef: Chromium ${chrome ?: "?"} ready in ${System.currentTimeMillis() - beganAt} ms",
+            )
+        } catch (t: Throwable) {
+            val reason = "${t::class.simpleName}: ${t.message ?: "no detail"}"
+            _phase.value = Phase.Failed(reason)
+            AppLogger.error(TAG, "jcef: startup failed: $reason")
+        } finally {
+            initFinished.countDown()
+        }
+    }
+
+    private fun describe(step: EnumProgress?): String = when (step) {
+        EnumProgress.LOCATING -> "Locating the Chromium bundle…"
+        EnumProgress.DOWNLOADING -> "Downloading the Chromium bundle…"
+        EnumProgress.EXTRACTING -> "Unpacking the Chromium bundle…"
+        EnumProgress.INSTALL -> "Installing the Chromium bundle…"
+        EnumProgress.INITIALIZING -> "Starting Chromium…"
+        EnumProgress.INITIALIZED -> "Chromium started"
+        null -> "Starting Chromium…"
+    }
+
+    // ------------------------------------------------------------- directories
+
+    /**
+     * The bundle that ships in the app image.
+     *
+     * Compose Desktop points `compose.application.resources.dir` at the app
+     * image directory, and appResourcesRootDir/&lt;os&gt; was merged into it, so the
+     * bundle is `&lt;app&gt;/jcef`. The remaining candidates cover `gradle run`
+     * (where build/jcef is the unpacked bundle) and a plain classpath launch.
+     */
+    private fun findBundledBundle(): Path? {
+        val candidates = buildList {
+            System.getProperty("compose.application.resources.dir")?.let { add(Paths.get(it).resolve("jcef")) }
+            appDirectory()?.let { add(it.resolve("jcef")) }
+            val cwd = Paths.get("").toAbsolutePath()
+            add(cwd.resolve("build/jcef"))
+            add(cwd.resolve("src/desktop/build/jcef"))
+        }
+        val found = candidates.firstOrNull { looksLikeBundle(it) }
+        if (found == null) {
+            AppLogger.warning(TAG, "jcef: no shipped bundle in ${candidates.joinToString(" | ")}")
+        }
+        return found
+    }
+
+    private fun appDirectory(): Path? {
+        val location = runCatching { CefRuntime::class.java.protectionDomain?.codeSource?.location }.getOrNull()
+            ?: return null
+        val path = runCatching { Paths.get(location.toURI()) }.getOrNull() ?: return null
+        return if (Files.isDirectory(path)) path else path.parent
+    }
+
+    private fun looksLikeBundle(dir: Path): Boolean =
+        Files.isRegularFile(dir.resolve("libcef.dll")) &&
+            Files.isRegularFile(dir.resolve("jcef.dll")) &&
+            Files.isRegularFile(dir.resolve("cef.pak"))
+
+    // ---------------------------------------------------------------- handlers
+
+    private fun wireEvents(client: CefClient, events: PageEvents) {
+        client.addLoadHandler(object : CefLoadHandlerAdapter() {
+            override fun onLoadingStateChange(
+                browser: CefBrowser?,
+                isLoading: Boolean,
+                canGoBack: Boolean,
+                canGoForward: Boolean,
+            ) {
+                events.onLoadingStateChanged(isLoading, canGoBack, canGoForward)
+            }
+
+            override fun onLoadEnd(browser: CefBrowser?, frame: CefFrame?, httpStatusCode: Int) {
+                if (frame?.isMain == true) browser?.url?.let(events::onAddressChanged)
+            }
+
+            override fun onLoadError(
+                browser: CefBrowser?,
+                frame: CefFrame?,
+                errorCode: CefLoadHandler.ErrorCode?,
+                errorText: String?,
+                failedUrl: String?,
+            ) {
+                AppLogger.warning(TAG, "jcef: load error $errorCode ($errorText) for $failedUrl")
+            }
+        })
+        client.addDisplayHandler(object : CefDisplayHandlerAdapter() {
+            override fun onAddressChange(browser: CefBrowser?, frame: CefFrame?, url: String?) {
+                if (url != null) events.onAddressChanged(url)
+            }
+
+            override fun onTitleChange(browser: CefBrowser?, title: String?) {
+                if (title != null) events.onTitleChanged(title)
+            }
+        })
+        client.addLifeSpanHandler(object : CefLifeSpanHandlerAdapter() {
+            // One window: a target=_blank link loads in the tab it was clicked
+            // in instead of opening a second, unmanaged Chromium window.
+            override fun onBeforePopup(
+                browser: CefBrowser?,
+                frame: CefFrame?,
+                targetUrl: String?,
+                targetFrameName: String?,
+            ): Boolean {
+                if (targetUrl != null && browser != null) {
+                    runCatching { browser.loadURL(targetUrl) }
+                }
+                return true
+            }
+
+            override fun onAfterCreated(browser: CefBrowser?) {
+                // Without this jcef refuses to close the browser, which turns
+                // every tab switch into a leaked native window.
+                runCatching { browser?.setCloseAllowed() }
+            }
+
+            override fun onBeforeClose(browser: CefBrowser?) {
+                events.onBrowserClosed()
+            }
+        })
+    }
+
+    /** Opens a URL in the user's default browser — the fallback path's action. */
+    fun openExternally(url: String) {
+        runCatching {
+            if (Desktop.isDesktopSupported() && Desktop.getDesktop().isSupported(Desktop.Action.BROWSE)) {
+                Desktop.getDesktop().browse(URI(url))
+            }
+        }.onFailure {
+            AppLogger.warning(TAG, "jcef: opening $url externally failed: ${it.message}")
+        }
+    }
+}
