@@ -72,8 +72,9 @@ open class View(val context: Context) {
     private var onLongClickListener: OnLongClickListener? = null
     private var onTouchListener: OnTouchListener? = null
 
-    open fun getId(): Int = idValue
-    open fun setId(id: Int) { idValue = id }
+    open var id: Int
+        get() = idValue
+        set(value) { idValue = value }
 
     open fun getVisibility(): Int = visibilityValue
     open fun setVisibility(visibility: Int) { visibilityValue = visibility }
@@ -91,16 +92,24 @@ open class View(val context: Context) {
 
     open fun getContentDescription(): CharSequence? = contentDescriptionValue
     open fun setTag(tag: Any?) { tagValue = tag }
-    open fun getTag(): Any? = tagValue
+    // Android's Java accessors read as properties from Kotlin (`view.tag = x`); a
+    // Kotlin getTag()/setTag() pair is not synthesised into one, so they are declared
+    // as properties here. The keyed overloads stay as functions.
+    open var tag: Any?
+        get() = tagValue
+        set(value) { tagValue = value }
     open fun setTag(key: Int, tag: Any?) { tagValue = tag }
     open fun getTag(key: Int): Any? = tagValue
 
-    open fun setLayoutParams(params: ViewGroup.LayoutParams?) {
+    open var layoutParams: ViewGroup.LayoutParams
+        get() = layoutParamsValue
+        set(value) { layoutParamsValue = value }
+
+    private fun setLayoutParamsInternal(params: ViewGroup.LayoutParams?) {
         layoutParamsValue = params
             ?: ViewGroup.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT)
     }
 
-    open fun getLayoutParams(): ViewGroup.LayoutParams = layoutParamsValue
 
     internal fun attachToParent(parent: ViewParent?) {
         this.parent = parent
@@ -180,8 +189,9 @@ open class View(val context: Context) {
     open fun setSelected(selected: Boolean) { selectedValue = selected }
     open fun isSelected(): Boolean = selectedValue
     open fun setActivated(activated: Boolean) { selectedValue = activated }
-    open fun setAlpha(alpha: Float) { alphaValue = alpha }
-    open fun getAlpha(): Float = alphaValue
+    open var alpha: Float
+        get() = alphaValue
+        set(value) { alphaValue = value }
     open fun setTranslationX(translationX: Float) { translationXValue = translationX }
     open fun getTranslationX(): Float = translationXValue
     open fun setTranslationY(translationY: Float) { translationYValue = translationY }

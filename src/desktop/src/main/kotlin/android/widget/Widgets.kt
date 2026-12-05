@@ -15,12 +15,10 @@ open class TextView(context: Context) : View(context) {
     @get:JvmName("jvmText")
     @set:JvmName("jvmSetText")
     var text: CharSequence = ""
-        private set
 
     @get:JvmName("jvmTextSize")
     @set:JvmName("jvmSetTextSize")
     var textSize: Float = 14f
-        private set
 
     fun setText(text: CharSequence?) {
         this.text = text ?: ""
@@ -34,6 +32,11 @@ open class TextView(context: Context) : View(context) {
 
     fun setTextSize(size: Float) {
         textSize = size
+    }
+
+    /** `TextView.setTextSize(unit, size)`: units are ignored, sp is assumed. */
+    fun setTextSize(unit: Int, size: Float) {
+        textSize = if (unit == android.util.TypedValue.COMPLEX_UNIT_PX) size else size
     }
 
     fun setTextColor(color: Int) {}
@@ -61,14 +64,9 @@ open class EditText(context: Context) : TextView(context) {
 }
 
 open class CheckBox(context: Context) : TextView(context) {
-    var isCheckedState: Boolean = false
-        private set
-
-    fun setChecked(checked: Boolean) {
-        isCheckedState = checked
-    }
-
-    fun isChecked(): Boolean = isCheckedState
+    // `isChecked` is a property in Kotlin (Android's isChecked()/setChecked() pair is
+    // only synthesised for Java classes).
+    var isChecked: Boolean = false
 }
 
 open class ImageView(context: Context) : View(context) {
@@ -96,7 +94,6 @@ open class LinearLayout(context: Context) : ViewGroup(context) {
     @get:JvmName("jvmOrientation")
     @set:JvmName("jvmSetOrientation")
     var orientation: Int = HORIZONTAL
-        private set
 
     fun setOrientation(orientation: Int) {
         this.orientation = orientation

@@ -179,6 +179,13 @@ open class AlertDialog protected constructor(private val context: Context) {
     open fun setCancelable(cancelable: Boolean) {}
     open fun setCanceledOnTouchOutside(cancelable: Boolean) {}
     open fun setOnDismissListener(listener: Any?) {}
+    open fun setOnCancelListener(listener: Any?) {}
+    open fun setOnShowListener(listener: Any?) {}
+
+    /** The dialog's window; the ported screens only tint its background. */
+    open val window: android.view.Window? get() = windowValueForDialog
+
+    private val windowValueForDialog: android.view.Window by lazy { android.view.Window() }
 
     open fun getButton(which: Int): CharSequence? = when (which) {
         BUTTON_POSITIVE -> positive?.first
