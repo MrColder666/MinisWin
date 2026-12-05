@@ -152,7 +152,7 @@ internal class CefDetachedBrowser(private val tag: String) {
         onAwt { runCatching { (component.parent as? Container)?.remove(component) } }
     }
 
-    fun url(): String = runCatching { browser?.url }.getOrDefault("")
+    fun url(): String = runCatching { browser?.url }.getOrNull() ?: ""
 
     fun close() {
         closed = true

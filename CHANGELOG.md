@@ -1,5 +1,40 @@
 # Changelog
 
+## [v0.6.0] — 2026-12-06
+
+内置浏览器补齐里程碑 M4 + M5：`minis://` 真的能被浏览器打开，历史真的会被记录，
+公式真的由 KaTeX 排版，网页预览真的跑在 Chromium 里。
+
+### 新增
+- **`minis://` scheme（M4）**：`com.openminis.desktop.web.MinisScheme` 在 `CefAppHandler.onRegisterCustomSchemes`
+  里声明 scheme（standard / secure / CORS / fetch），`CefRuntime` 启动后 `registerSchemeHandlerFactory` 挂上处理器。
+  `minis://workspace|attachments|shared|offloads|browser|skills|memory|docs|downloads|config|logs/…`
+  直接映射到 `%LOCALAPPDATA%\Minis\<dir>`，`minis://app/…` 映射到随包资源（KaTeX 等）。
+  正确的 MIME（html/css/js/png/jpg/svg/json/md/pdf/mp4/mp3/woff2…）、目录 URL → `index.html` 或目录列表、
+  `..` / 绝对路径 / 盘符逃逸一律 403，响应带 `Access-Control-Allow-Origin: *`（跨源图片不再被挡）。
+- **历史记录（M4）**：`CefRuntime` 的 `CefLoadHandler.onLoadEnd` 只对 http/https 提交记录
+  `BrowserHistoryStore.record(url)`，`onTitleChange` 再回填标题，`BrowserHistorySheet` 显示的是真实浏览记录；
+  历史落盘到 `%LOCALAPPDATA%\Minis\browser\history.json`（上限 500 条），重启后仍在。
+- **KaTeX 渲染服务（M5）**：`com.openminis.desktop.web.KatexRenderService` 用一个隐藏的窗口化 `CefBrowser`
+  载入 `minis://app/katex/minis-katex.html`（KaTeX 资源在构建期从 `src/android/…/assets/katex` 复制进
+  `resources/katex`，`copyKatexAssets` 任务），`Runtime.evaluate` 排版 + 量 `getBoundingClientRect`，
+  再按同一矩形 `Page.captureScreenshot`（`scale=2`、`captureBeyondViewport`）取图；按
+  `(tex, displayMode, isDark, fontSize)` 缓存（LRU，24 MB / 400 条）。
+  `KaTeXRenderView` / `MathBlockView` 现在显示真正排版的公式图片（底色 alpha 抠掉，深色主题下不会出现白框），
+  高度按 KaTeX 量出的 CSS 盒计算。
+- **网页预览跑真浏览器（M5）**：`WebViewHolder` 持有一个真实的 `CefBrowser`（不是标签，是预览专用浏览器），
+  `WebPreviewBottomSheet` / `WebPreviewFullscreenScreen` 通过 `CefSwingHost`（`SwingPanel`）挂载它的 AWT 组件，
+  sheet ↔ 全屏只是重新挂载同一个组件，页面不重载；标题/URL/加载态来自浏览器自己的 handler。
+  「Open in browser」保留为工具栏上的次要按钮。
+
+### 说明 / 限制
+- **退化仍然诚实**：Chromium 起不来 → 预览回到「URL + 用系统浏览器打开」，公式回到等宽 LaTeX；
+  `minis://` 处理失败只让这些链接 404，不影响其余功能。
+- `StreamingMarkdownText` 走的仍是上游的 `KatexWebViewPool`（该文件在 `port/upstream-files.txt` 里按原样编译，
+  桌面 `WebView` 是空壳），所以流式输出阶段显示等宽 LaTeX，消息定稿后由 `MarkdownText` 渲染成真公式。
+- 预览里的 Chromium 与标签页共用同一个 profile（cookie / localStorage 一致），但不进 `BrowserTabPool`，
+  不出现在标签列表和 `browser_use` 的 `list_tabs` 里。
+
 ## [v0.5.0] — 2026-12-06
 
 ### 新增

@@ -103,11 +103,23 @@ object MinisScheme {
      * the app is built.
      */
     fun install(app: CefApp): Boolean {
-        val ok = runCatching {
-            app.registerSchemeHandlerFactory(SCHEME, "", Factory)
-        }.onFailure {
-            AppLogger.error(TAG, "registerSchemeHandlerFactory failed: ${it::class.simpleName}: ${it.message}")
-        }.getOrDefault(false)
+        var ok = false
+        val register = Runnable {
+            ok = runCatching {
+                app.registerSchemeHandlerFactory(SCHEME, "", Factory)
+            }.onFailure {
+                AppLogger.error(TAG, "registerSchemeHandlerFactory failed: ${it::class.simpleName}: ${it.message}")
+            }.getOrDefault(false)
+        }
+        // CEF wants this on the browser-process UI thread; JCEF's UI thread is
+        // the AWT event thread, and CefRuntime starts Chromium on its own.
+        if (javax.swing.SwingUtilities.isEventDispatchThread()) {
+            register.run()
+        } else {
+            runCatching { javax.swing.SwingUtilities.invokeAndWait(register) }.onFailure {
+                AppLogger.warning(TAG, "could not reach the AWT thread to install the handler: ${it.message}")
+            }
+        }
         if (ok) AppLogger.info(TAG, "$SCHEME:// handler installed") else
             AppLogger.error(TAG, "$SCHEME:// handler rejected by CEF")
         return ok
@@ -391,21 +403,31 @@ object MinisScheme {
             responseLength?.set(body.bytes.size)
         }
 
+        /** Legacy read path (CEF < 100): `true` while there is more to read. */
         override fun readResponse(
             dataOut: ByteArray?,
             bytesToRead: Int,
             bytesReadOut: IntRef?,
             callback: CefCallback?,
-        ): Boolean = copyOut(dataOut, bytesToRead, bytesReadOut)
+        ): Boolean = copyInto(dataOut, bytesToRead, bytesReadOut)
 
+        /**
+         * Current read path. JCEF hands the buffer either as [dataOut] or
+         * through `CefResourceReadCallback.getBuffer()`, and the continuation
+         * carries the byte count, so both are used before answering.
+         */
         override fun read(
             dataOut: ByteArray?,
             bytesToRead: Int,
             bytesReadOut: IntRef?,
             callback: CefResourceReadCallback?,
         ): Boolean {
-            val copied = copyOut(dataOut, bytesToRead, bytesReadOut)
-            if (copied && (payload?.bytes?.size ?: 0) > offset) callback?.Continue()
+            val buffer = dataOut ?: runCatching { callback?.buffer }.getOrNull()
+            val copied = copyInto(buffer, bytesToRead, bytesReadOut)
+            if (copied) {
+                val written = bytesReadOut?.get() ?: 0
+                runCatching { callback?.Continue(written) }
+            }
             return copied
         }
 
@@ -420,11 +442,11 @@ object MinisScheme {
             val step = bytesToSkip.coerceAtMost((body.bytes.size - start).toLong()).coerceAtLeast(0L)
             offset = start + step.toInt()
             bytesSkippedOut?.set(step)
-            if (offset < body.bytes.size) callback?.Continue()
+            runCatching { callback?.Continue(step) }
             return offset < body.bytes.size
         }
 
-        private fun copyOut(dataOut: ByteArray?, bytesToRead: Int, bytesReadOut: IntRef?): Boolean {
+        private fun copyInto(buffer: ByteArray?, bytesToRead: Int, bytesReadOut: IntRef?): Boolean {
             ensureLoaded()
             val body = payload ?: return false
             val bytes = body.bytes
@@ -433,11 +455,11 @@ object MinisScheme {
                 return false
             }
             val count = minOf(bytesToRead.coerceAtLeast(0), bytes.size - offset)
-            if (dataOut == null || count <= 0) {
+            if (buffer == null || count <= 0) {
                 bytesReadOut?.set(0)
                 return false
             }
-            System.arraycopy(bytes, offset, dataOut, 0, count)
+            System.arraycopy(bytes, offset, buffer, 0, count)
             offset += count
             bytesReadOut?.set(count)
             return true

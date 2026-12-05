@@ -66,11 +66,13 @@ JCEF 初始化失败（缺 VC++ 运行库、被杀软拦截）时，退回当前
 
 ## 里程碑
 
-1. **M1（已完成，v0.3.0）**：JCEF 依赖 + 打包 native + 一个能加载 URL 的 `SwingPanel` 组件（替换 `BrowserWebView` 占位）
-2. **M2**：标签池接 `CefBrowser`；`navigate/back/forward/reload/screenshot` 真跑通
-3. **M3**：DOM 类动作（`get_text`/`execute_js`/`find_elements`/`click`/`type`/`scroll`）
-4. **M4**：`minis://` scheme + 下载 + cookie + 历史
-5. **M5**：KaTeX 渲染服务 + 网页预览切到真浏览器
+| 里程碑 | 内容 | 状态 |
+|---|---|---|
+| M1 | JCEF 依赖 + 打包 native + 能加载 URL 的 `SwingPanel` 组件（替换 `BrowserWebView` 占位） | ✅ v0.3.0 |
+| M2 | 标签池接 `CefBrowser`；`navigate/back/forward/reload/screenshot` 真跑通 | ✅ v0.4.0 |
+| M3 | DOM 类动作（`get_text`/`execute_js`/`find_elements`/`click`/`type`/`scroll`） | ✅ v0.4.0 |
+| M4 | `minis://` scheme + 下载 + cookie + 历史 | ✅ v0.6.0（下载/cookie 在 v0.4.0 已完成） |
+| M5 | KaTeX 渲染服务 + 网页预览切到真浏览器 | ✅ v0.6.0 |
 
 ## M1 实现说明（v0.3.0）
 
@@ -123,3 +125,86 @@ jcefmaven 152.0.6 只带 `jcef-api` + 原生包，没有 JOGL。没有 GL 就永
 在这套依赖下不可能工作（补 JOGL 又会把 agent 标签绑死在有显卡驱动的机器上）。M2 因此统一用窗口化
 `CefBrowserWr`：agent 标签只是不挂进 `SwingPanel` 的标签，像素由 CDP 从渲染器合成器取，验证在 RDP /
 无显卡机器上同样有效。
+
+## M4 实现说明（v0.6.0）
+
+### `minis://`（`com.openminis.desktop.web.MinisScheme`）
+
+CEF 不会路由一个没声明过的 scheme，声明只发生在 `CefAppHandler.onRegisterCustomSchemes`（context 创建之前）。
+所以分两步：
+
+1. `CefRuntime` 的 app handler 里 `MinisScheme.registerCustomScheme(registrar)`：
+   `addCustomScheme("minis", standard=true, local=false, displayIsolated=false, secure=true,
+   corsEnabled=true, cspBypassing=false, fetchEnabled=true)`。
+   `standard` 才能解析出 host 并让相对 URL 生效；`secure` 让页面是可信源（`crypto.subtle`/`localStorage` 可用）；
+   `corsEnabled` + 响应头 `Access-Control-Allow-Origin: *` 才能让 https 页面里的 `minis://` 图片不被挡。
+2. `builder.build()` 之后 `MinisScheme.install(app)` → `registerSchemeHandlerFactory("minis", "", factory)`。
+   JCEF 侧不需要额外的 `CefSettings` 字段，scheme 的全部语义都在上面的 registrar 参数里。
+
+映射（根来自 `AppPaths`，不是硬编码路径）：
+
+| URL | 目录 |
+|---|---|
+| `minis://workspace/…` | `%LOCALAPPDATA%\Minis\workspace` |
+| `minis://attachments/…` | `%LOCALAPPDATA%\Minis\attachments` |
+| `minis://shared/…` | `%LOCALAPPDATA%\Minis\shared` |
+| `minis://offloads/…` | `%LOCALAPPDATA%\Minis\offloads` |
+| `minis://browser/…` | `%LOCALAPPDATA%\Minis\browser` |
+| `minis://skills/…` | `%LOCALAPPDATA%\Minis\skills` |
+| `minis://memory/…` | `%LOCALAPPDATA%\Minis\memory` |
+| `minis://docs|downloads|config|logs/…` | 同名目录 |
+| `minis://app/…` | classpath 资源（`/katex/*`，KaTeX 页与脚本） |
+
+响应：真字节 + 真 `Content-Type`（html/css/js/png/jpg/svg/json/md/pdf/mp4/mp3/woff2/… 共 30 余种），
+目录 URL 有 `index.html` 就返回它，否则返回一个可点的目录列表。
+越权防护在解码之后做：`..`、解码后仍是绝对路径、带盘符（`C:\…`）、UNC（`\\server\…`）、
+以及 normalize 之后跑出根目录的路径一律 403；不存在的路径 404 并给一张说明页。
+`CefResourceHandler` 的**新旧两套接口都实现**（`processRequest`/`readResponse` 与 `open`/`read`/`skip`）：
+JCEF 的原生层只会调其中一套，缺了另一半会静默返回空 body。
+
+### 历史（`BrowserHistoryStore`）
+
+- `CefRuntime.wireEvents` 的 `onLoadEnd`（main frame）→ 只对 `http://` / `https://` 记录，
+  `minis://` 文件视图和 `about:blank` 不算访问。
+- `onTitleChange` 来得比 `onLoadEnd` 晚，所以先用 URL 建条目，标题到了再 `recordTitle()` 原地回填，
+  不打乱访问顺序。
+- 存储：进程内单例（`BrowserHistoryStore.shared()`，因此没有 `Context` 的加载器也能写），
+  落盘 `%LOCALAPPDATA%\Minis\browser\history.json`，上限 500 条；
+  `BrowserHistorySheet` 的 `search` / `clear` 直接读它。
+
+## M5 实现说明（v0.6.0）
+
+### KaTeX（`com.openminis.desktop.web.KatexRenderService`）
+
+- **一个共享隐藏浏览器**：`CefDetachedBrowser`（不属于任何标签的 `CefBrowser`，窗口化 —— OSR 在 JCEF 152 上需要 GL，
+  见 M2 结论）载入 `minis://app/katex/minis-katex.html`。这个页面加载的就是 Android 那套本地 KaTeX 包：
+  构建期 `copyKatexAssets` 把 `src/android/app/src/main/assets/katex` 复制进 `resources/katex`，
+  再由 `MinisScheme` 以 `minis://app/katex/…` 吐给浏览器（不重复 vendor，也不用 `file://`）。
+- **尺寸从哪来**：`Runtime.evaluate("window.minisKatex.render(tex, display, fontPx, dark)")`，
+  页面里 `katex.render` 之后等 `document.fonts.ready` + 两个 `requestAnimationFrame`，再
+  `#math.getBoundingClientRect()` 回报 CSS 盒（和 Android 版同样的 rAF 修法，避免截到上一帧）；
+  `awaitPromise: true` + `returnByValue` 拿回 `{"width":…,"height":…}`（或 `{"error":…}`）。
+  `	ag` 的公式会加 `.has-tag`，先改宽度再量，否则编号会被裁掉。
+- **截图**：`Page.captureScreenshot`，`clip = {0,0,measuredW,measuredH}`、`scale = 2`、
+  `captureBeyondViewport: true`、`fromSurface: true`。页面 viewport 由
+  `Emulation.setDeviceMetricsOverride`（2048×512）固定，太宽的公式会放宽到 4000 再量一次。
+- **透明底**：页面是不透明底 + 单色墨，PNG 直接贴到聊天气泡上会出现白框。解码后按「离底色的距离」算 alpha
+  （浅色主题 `alpha = 255 - min(r,g,b)`，深色主题 `alpha = max(r,g,b)`），
+  既能去掉底色又不破坏抗锯齿和 `\color{…}`。
+- **缓存**：键 = `(displayMode, isDark, fontSize, tex)`，LRU（400 条 / 24 MB PNG 字节）。
+  流式输出会反复请求同一条公式，命中即零成本；`isDark` 在键里是因为墨色烤进了位图。
+- **展示**：`KaTeXRenderView` 用 `Image` 按 KaTeX 量出的 CSS 尺寸（`.dp`）显示，高度与上游一致；
+  `MathBlockView` 仍是整行居中。渲染中/失败/无 Chromium → 回到等宽 LaTeX（v0.5.0 的行为）。
+
+### 网页预览（`com.openminis.app.ui.preview`）
+
+- `WebViewHolder` 持有一个 `CefDetachedBrowser`（预览专用，不进 `BrowserTabPool`，不参与 `list_tabs`），
+  `currentUrl` / `pageTitle` / `isLoading` 是 Compose 状态，由浏览器 handler 推送；
+  `detach()` 只把 AWT 组件从容器上摘下来，浏览器和页面都活着 —— sheet ↔ 全屏因此不会重载。
+- `WebPreviewBottomSheet` / `WebPreviewFullscreenScreen` 保持上游签名（`ChatScreen` 是按原样编译的），
+  内部都走 `PreviewScaffold`：工具栏（标题 / URL / 加载指示 / **Open in browser** 次要按钮 / 全屏·收起 / 刷新 / 关闭）
+  + 正文；正文在有浏览器时是 `CefSwingHost`（`SwingPanel` 挂 AWT 组件，与标签页共用的那个组件桥），
+  没有浏览器时是 v0.5.0 的「URL + 打开方式」页，并说明原因。
+- 预览浏览器与标签页共用同一个 CEF profile（cookie / localStorage 一致）。
+  为了让沙箱产物（`file://…/index.html` + 同目录 `app.js`）能跑起来，启动参数加了
+  `--allow-file-access-from-files`。
