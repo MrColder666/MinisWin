@@ -305,9 +305,15 @@ object CefRuntime {
      * (where build/jcef is the unpacked bundle) and a plain classpath launch.
      */
     private fun findBundledBundle(): Path? {
+        val resourcesDir = System.getProperty("compose.application.resources.dir")?.let { Paths.get(it) }
         val candidates = buildList {
-            System.getProperty("compose.application.resources.dir")?.let { add(Paths.get(it).resolve("jcef")) }
+            resourcesDir?.let { add(it.resolve("jcef")) }
+            // Compose Desktop flattens appResourcesRootDir/<os>/** into the app
+            // directory itself (checked on CI), so the bundle can also be the
+            // app directory: $APPDIR/libcef.dll, $APPDIR/locales, …
+            resourcesDir?.let { add(it) }
             appDirectory()?.let { add(it.resolve("jcef")) }
+            appDirectory()?.let { add(it) }
             val cwd = Paths.get("").toAbsolutePath()
             add(cwd.resolve("build/jcef"))
             add(cwd.resolve("src/desktop/build/jcef"))
