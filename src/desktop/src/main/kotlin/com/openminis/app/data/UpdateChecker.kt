@@ -583,15 +583,21 @@ object UpdateChecker {
 
     /**
      * Why [installer] must not be run, read from the file itself; null when it
-     * may be installed. The name, the release and the digest all said it was
+     * may be installed. The release, the tag and the digest all said it was
      * right — this is the check that cannot be fooled by a mislabelled asset:
      *  - the file exists and is not empty;
      *  - an `.msi` carries the OLE compound-file signature (`D0 CF 11 E0`), an
      *    `.exe` the `MZ` header — a JSON error page or an HTML login wall saved
-     *    as `.msi` fails here;
-     *  - when its name states a version (`Minis-<version>.msi`), that version
-     *    is newer than the running one. Windows Installer would refuse a
-     *    downgrade anyway; saying so before launching is friendlier.
+     *    as `.msi` fails here.
+     *
+     * Whether it is *newer* is deliberately not read from the file name: that
+     * name comes from `compose.desktop`'s `packageVersion`, which is bumped in
+     * `build.gradle.kts` separately from `BuildConfig.VERSION_NAME`, so the two
+     * can legitimately disagree and a name-based verdict would block a real
+     * update. The version that counts is the release's, and
+     * [resumablePendingFile] already refuses a pending target that is no longer
+     * newer; beyond that Windows Installer enforces its own product/version
+     * rules when the package runs.
      */
     fun archiveRefusal(context: Context, installer: File): String? {
         if (!installer.isFile) return "missing"
@@ -610,14 +616,6 @@ object UpdateChecker {
         if (!ok) {
             AppLogger.warning(TAG, "[UpdateCheck] ${name} is not a Windows installer (read=$read)")
             return "not-an-installer"
-        }
-        val stated = Regex("""^Minis-(.+)\.(msi|exe)${'$'}""", RegexOption.IGNORE_CASE).matchEntire(name)
-            ?.groupValues?.get(1)
-        if (stated != null && stated != "update" &&
-            UpdatePolicy.compareVersionNames(stated, BuildConfig.VERSION_NAME) <= 0
-        ) {
-            AppLogger.warning(TAG, "[UpdateCheck] ${name} is not newer than ${BuildConfig.VERSION_NAME}")
-            return "not-newer"
         }
         return null
     }

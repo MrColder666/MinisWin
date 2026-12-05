@@ -48,10 +48,16 @@ jobs:
 
       # Publishing runs on GitHub's own network: pushing a 100 MB installer
       # from a phone over a 120 KB/s uplink never finishes reliably.
+      #
+      # The release's prerelease flag IS the update channel: the in-app
+      # updater's Stable channel takes non-prerelease releases only, Beta takes
+      # everything (UpdatePolicy.eligible). A tag carrying `-beta` therefore
+      # publishes as a prerelease, every other tag as a stable release — with a
+      # hard-coded `prerelease: true`, Stable would never see an update.
       - name: Attach installers to the release (tag builds)
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           files: src/desktop/build/compose/binaries/main/msi/*.msi
-          prerelease: true
+          prerelease: ${{ contains(github.ref_name, '-beta') }}
           fail_on_unmatched_files: false
