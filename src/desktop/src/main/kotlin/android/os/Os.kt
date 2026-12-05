@@ -257,6 +257,19 @@ class ParcelFileDescriptor private constructor(
 
     override fun toString(): String = "ParcelFileDescriptor($file, mode=$mode)"
 
+    /** `ParcelFileDescriptor.AutoCloseOutputStream` — closes the descriptor with the stream. */
+    class AutoCloseOutputStream(private val pfd: ParcelFileDescriptor) :
+        java.io.OutputStream() {
+        private val delegate: java.io.OutputStream = pfd.outputStream()
+        override fun write(b: Int) = delegate.write(b)
+        override fun write(b: ByteArray, off: Int, len: Int) = delegate.write(b, off, len)
+        override fun flush() = delegate.flush()
+        override fun close() {
+            runCatching { delegate.close() }
+            runCatching { pfd.close() }
+        }
+    }
+
     companion object {
         const val MODE_READ_ONLY = 0x10000000
         const val MODE_WRITE_ONLY = 0x20000000
@@ -264,6 +277,21 @@ class ParcelFileDescriptor private constructor(
         const val MODE_CREATE = 0x08000000
         const val MODE_TRUNCATE = 0x04000000
         const val MODE_APPEND = 0x02000000
+
+        /**
+         * The pipe pair used to hand PCM audio to the platform recogniser. The desktop
+         * has no kernel pipe plumbing here, so the pair is backed by a temp file: the
+         * writer end appends, the reader end reads from the start. Only the shaped API
+         * matters to the ported code, which writes bytes and closes.
+         */
+        @JvmStatic
+        fun createPipe(): Array<ParcelFileDescriptor> {
+            val tmp = File.createTempFile("minis-pipe", ".pcm").also { it.deleteOnExit() }
+            return arrayOf(
+                ParcelFileDescriptor(tmp, MODE_READ_ONLY),
+                ParcelFileDescriptor(tmp, MODE_WRITE_ONLY or MODE_APPEND),
+            )
+        }
 
         @JvmStatic
         fun open(file: File, mode: Int): ParcelFileDescriptor {

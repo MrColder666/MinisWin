@@ -104,6 +104,21 @@ open class Context {
 
     open fun sendOrderedBroadcast(intent: Intent, receiverPermission: String?) = sendBroadcast(intent)
 
+    /**
+     * The seven-argument ordered broadcast the speech engine uses to ask the platform
+     * for its supported languages. Nothing answers, so [resultReceiver] is never called
+     * and the engine falls back to its own locale list.
+     */
+    open fun sendOrderedBroadcast(
+        intent: Intent,
+        receiverPermission: String?,
+        resultReceiver: BroadcastReceiver?,
+        scheduler: android.os.Handler?,
+        initialCode: Int,
+        initialData: String?,
+        initialExtras: android.os.Bundle?,
+    ) = sendBroadcast(intent)
+
     open fun registerReceiver(receiver: BroadcastReceiver?, filter: IntentFilter?): Intent? =
         BroadcastRegistry.register(receiver, filter)
 

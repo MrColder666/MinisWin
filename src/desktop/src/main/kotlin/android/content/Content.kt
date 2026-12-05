@@ -199,6 +199,9 @@ abstract class BroadcastReceiver {
 
     open fun getResultData(): String? = null
 
+    /** Nothing is broadcast on the desktop, so ordered-broadcast extras are always empty. */
+    open fun getResultExtras(makeMap: Boolean): android.os.Bundle? = android.os.Bundle()
+
     open fun isInitialStickyBroadcast(): Boolean = false
 
     class PendingResult {

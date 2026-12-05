@@ -73,6 +73,8 @@ object RecognizerIntent {
     const val ACTION_RECOGNIZE_SPEECH = "android.speech.action.RECOGNIZE_SPEECH"
     const val ACTION_VOICE_SEARCH_HANDS_FREE = "android.speech.action.VOICE_SEARCH_HANDS_FREE"
     const val ACTION_WEB_SEARCH = "android.speech.action.WEB_SEARCH"
+    const val ACTION_GET_LANGUAGE_DETAILS = "android.speech.action.GET_LANGUAGE_DETAILS"
+    const val EXTRA_SUPPORTED_LANGUAGES = "android.speech.extra.SUPPORTED_LANGUAGES"
     const val EXTRA_LANGUAGE_MODEL = "android.speech.extra.LANGUAGE_MODEL"
     const val EXTRA_LANGUAGE = "android.speech.extra.LANGUAGE"
     const val EXTRA_LANGUAGE_PREFERENCE = "android.speech.extra.LANGUAGE_PREFERENCE"
