@@ -84,7 +84,7 @@ open class GradientDrawable : Drawable() {
         set(value) { shapeValue = value }
 
     open fun setColor(color: Int) { fillColor = color }
-    open fun setColor(color: android.content.res.ColorStateList?) { fillColor = color?.getDefaultColor() ?: fillColor }
+    open fun setColor(color: android.content.res.ColorStateList?) { fillColor = color?.defaultColor ?: fillColor }
 
     open fun getColor(): Int = fillColor
 
@@ -94,7 +94,7 @@ open class GradientDrawable : Drawable() {
     }
 
     open fun setStroke(width: Int, color: android.content.res.ColorStateList?) {
-        setStroke(width, color?.getDefaultColor() ?: Color.TRANSPARENT)
+        setStroke(width, color?.defaultColor ?: Color.TRANSPARENT)
     }
 
     open fun setCornerRadii(radii: FloatArray?) { radiusValue = radii?.maxOrNull() ?: 0f }

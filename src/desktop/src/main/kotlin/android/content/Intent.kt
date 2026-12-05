@@ -49,7 +49,6 @@ class Intent(action: String? = null, data: android.net.Uri? = null) {
     fun getBooleanExtra(name: String, defValue: Boolean): Boolean = extras[name] as? Boolean ?: defValue
     fun hasExtra(name: String): Boolean = extras.containsKey(name)
     fun removeExtra(name: String) { extras.remove(name) }
-    fun setData(uri: android.net.Uri?) = apply { data = uri }
     fun addFlags(flags: Int) = apply { this.flags = this.flags or flags }
     fun getExtras(): android.os.Bundle = android.os.Bundle().also { b -> extras.forEach { (k, v) -> b.putAny(k, v) } }
 
