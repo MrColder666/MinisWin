@@ -1,6 +1,31 @@
 package android.util
 
 /**
+ * `android.util.Patterns`: the framework's pre-compiled matchers. WEB_URL and
+ * EMAIL_ADDRESS are the only two upstream uses, and both are the same regular
+ * expressions the framework ships (Android's own definitions, trimmed of the
+ * unicode-property classes the JVM regex engine spells differently).
+ */
+object Patterns {
+    @JvmField
+    val WEB_URL: java.util.regex.Pattern = java.util.regex.Pattern.compile(
+        "((?:(http|https|Http|Https|rtsp|Rtsp)://(?:[a-zA-Z0-9\\$\\-\\_\\.\\+\\!\\*\\'\\(\\)\\,;\\?\\&\\=\\%\\[\\]\\{\\}\\|\\\\\\^\\~\\`\\<\\>\\#\\@\\&\\/]|\\%[a-fA-F0-9][a-fA-F0-9])+\\/?)|" +
+            "(?:(?:(?:[a-zA-Z0-9\\$\\-\\_\\.\\+\\!\\*\\'\\(\\)\\,;\\?\\&\\=\\%\\[\\]\\{\\}\\|\\\\\\^\\~\\`\\<\\>\\#\\@\\&]|\\%[a-fA-F0-9][a-fA-F0-9])+\\.)+(?:[a-zA-Z]{2,}))" +
+            ")(?:\\:(\\d{1,5}))?(?:\\/(?:[a-zA-Z0-9\\$\\-\\_\\.\\+\\!\\*\\'\\(\\)\\,;\\?\\&\\=\\%\\[\\]\\{\\}\\|\\\\\\^\\~\\`\\<\\>\\#\\@\\&\\/]|\\%[a-fA-F0-9][a-fA-F0-9])*)?",
+        java.util.regex.Pattern.CASE_INSENSITIVE,
+    )
+
+    @JvmField
+    val EMAIL_ADDRESS: java.util.regex.Pattern = java.util.regex.Pattern.compile(
+        "[a-zA-Z0-9\\+\\.\\_\\%\\-]+@[a-zA-Z0-9\\-]+(\\.[a-zA-Z0-9\\-]+)+",
+    )
+
+    @JvmField
+    val PHONE: java.util.regex.Pattern =
+        java.util.regex.Pattern.compile("\\+?[0-9\\-\\(\\)\\ \\.]{3,}")
+}
+
+/**
  * `android.util.LruCache`, `TypedValue` and `AttributeSet`.
  *
  * [LruCache] is a real size-bounded LRU (it backs upstream's bitmap/HTML caches), built

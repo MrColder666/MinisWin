@@ -16,6 +16,11 @@ import java.io.FileOutputStream
  */
 object Environment {
 
+    /** Windows has no scoped storage: the legacy (whole-volume) view is always in effect. */
+    @JvmStatic
+    fun isExternalStorageLegacy(): Boolean = true
+
+
     const val DIRECTORY_MUSIC = "Music"
     const val DIRECTORY_PODCASTS = "Podcasts"
     const val DIRECTORY_RINGTONES = "Ringtones"

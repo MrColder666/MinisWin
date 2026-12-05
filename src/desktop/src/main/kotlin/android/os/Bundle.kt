@@ -10,6 +10,17 @@ class Bundle {
     fun putBoolean(key: String, value: Boolean) = apply { map[key] = value }
     fun putStringArrayList(key: String, value: ArrayList<String>?) = apply { map[key] = value }
     fun putParcelable(key: String, value: Any?) = apply { map[key] = value }
+    fun putFloat(key: String, value: Float) = apply { map[key] = value }
+    fun putDouble(key: String, value: Double) = apply { map[key] = value }
+    fun putByte(key: String, value: Byte) = apply { map[key] = value }
+    fun putShort(key: String, value: Short) = apply { map[key] = value }
+    fun putChar(key: String, value: Char) = apply { map[key] = value }
+    fun putCharSequence(key: String, value: CharSequence?) = apply { map[key] = value }
+    fun putBundle(key: String, value: Bundle?) = apply { map[key] = value }
+    fun putStringArray(key: String, value: Array<String>?) = apply { map[key] = value }
+    fun putIntArray(key: String, value: IntArray?) = apply { map[key] = value }
+    fun putBooleanArray(key: String, value: BooleanArray?) = apply { map[key] = value }
+    fun putParcelableArrayList(key: String, value: ArrayList<Any?>?) = apply { map[key] = value }
     fun putAll(other: Map<String, Any?>) = apply { map.putAll(other) }
     fun putAny(key: String, value: Any?) = apply { map[key] = value }
 
@@ -27,4 +38,7 @@ class Bundle {
     fun isEmpty(): Boolean = map.isEmpty()
     fun all(): Map<String, Any?> = map
     fun size(): Int = map.size
+    fun getFloat(key: String, defValue: Float = 0f): Float = (map[key] as? Number)?.toFloat() ?: defValue
+    fun getDouble(key: String, defValue: Double = 0.0): Double = (map[key] as? Number)?.toDouble() ?: defValue
+    fun getBundle(key: String): Bundle? = map[key] as? Bundle
 }

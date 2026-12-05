@@ -30,7 +30,7 @@ open class TextToSpeech(context: Context?, listener: OnInitListener?) {
 
     open fun setOnUtteranceCompletedListener(listener: OnUtteranceCompletedListener?) {}
 
-    open fun speak(text: String?, queueMode: Int, params: Map<String, String>?, utteranceId: String?): Int {
+    open fun speak(text: String?, queueMode: Int, params: android.os.Bundle?, utteranceId: String?): Int {
         progress.toList().forEach {
             runCatching { it.onStart(utteranceId ?: "") }
             runCatching { it.onDone(utteranceId ?: "") }
@@ -38,14 +38,14 @@ open class TextToSpeech(context: Context?, listener: OnInitListener?) {
         return SUCCESS
     }
 
-    open fun speak(text: CharSequence?, queueMode: Int, params: Map<String, String>?, utteranceId: String?): Int =
+    open fun speak(text: CharSequence?, queueMode: Int, params: android.os.Bundle?, utteranceId: String?): Int =
         speak(text?.toString(), queueMode, params, utteranceId)
 
     open fun stop(): Int = SUCCESS
     open fun shutdown() {}
     open fun isSpeaking(): Boolean = false
-    open fun setLanguage(locale: Locale?): Int = LANG_AVAILABLE
-    open fun getLanguage(): Locale = Locale.getDefault()
+    /** `TextToSpeech.language` — assignable, as on the framework. */
+    open var language: Locale = Locale.getDefault()
     open fun isLanguageAvailable(locale: Locale?): Int = LANG_AVAILABLE
     open fun setSpeechRate(rate: Float): Int = SUCCESS
     open fun getSpeechRate(): Float = 1f
@@ -53,10 +53,40 @@ open class TextToSpeech(context: Context?, listener: OnInitListener?) {
     open fun getPitch(): Float = 1f
     open fun setEngineByPackageName(enginePackageName: String?): Int = SUCCESS
     open fun getDefaultEngine(): String? = "com.openminis.desktop.tts"
-    open fun getVoices(): Set<Voice> = emptySet()
+    open val voices: Set<Voice> get() = emptySet()
     open fun setVoice(voice: Voice?): Int = SUCCESS
     open fun getVoice(): Voice? = null
-    open fun synthesizeToFile(text: String?, params: Map<String, String>?, file: java.io.File?): Int = ERROR
+    open fun synthesizeToFile(text: String?, params: android.os.Bundle?, file: java.io.File?): Int = ERROR
+    open fun synthesizeToFile(text: CharSequence?, params: Bundle?, file: java.io.File?, utteranceId: String?): Int = ERROR
+    open fun getVoiceName(): String? = null
+
+    /**
+     * `TextToSpeech.Engine`: the engine/parameter names. The desktop has no engine
+     * package, but callers build their parameter bundles from these names.
+     */
+    object Engine {
+        const val KEY_FEATURE_NOT_INSTALLED = "notInstalled"
+        const val KEY_FEATURE_EMBEDDED_SYNTHESIS = "embeddedTts"
+        const val KEY_FEATURE_NETWORK_SYNTHESIS = "networkTts"
+        const val KEY_PARAM_VOLUME = "volume"
+        const val KEY_PARAM_STREAM = "streamType"
+        const val KEY_PARAM_UTTERANCE_ID = "utteranceId"
+        const val KEY_PARAM_SESSION_ID = "sessionId"
+        const val KEY_PARAM_PAN = "pan"
+        const val DEFAULT_STREAM = 3
+        const val DEFAULT_RATE = 100
+        const val ACTION_CHECK_TTS_DATA = "android.speech.tts.engine.CHECK_TTS_DATA"
+        const val ACTION_GET_SAMPLE_TEXT = "android.speech.tts.engine.GET_SAMPLE_TEXT"
+        const val ACTION_INSTALL_TTS_DATA = "android.speech.tts.engine.INSTALL_TTS_DATA"
+        const val ACTION_TTS_QUEUE_PROCESSING_COMPLETED = "android.speech.tts.TTS_QUEUE_PROCESSING_COMPLETED"
+        const val EXTRA_VOICE_DATA_ROOT = "dataRoot"
+        const val EXTRA_AVAILABLE_VOICES = "availableVoices"
+        const val EXTRA_UNAVAILABLE_VOICES = "unavailableVoices"
+        const val EXTRA_CHECK_VOICE_DATA_FOR = "checkVoiceDataFor"
+        const val EXTRA_VOICE_DATA_FILES = "voiceDataFiles"
+        const val EXTRA_VOICE_DATA_FILES_INFO = "voiceDataFilesInfo"
+        const val EXTRA_SAMPLE_TEXT = "sampleText"
+    }
 
     companion object {
         const val SUCCESS = 0
@@ -91,17 +121,19 @@ abstract class UtteranceProgressListener {
 
 /** `Voice` — a TTS voice description. */
 class Voice(
-    private val name: String,
-    private val locale: Locale,
+    val name: String,
+    val locale: Locale,
     private val quality: Int = QUALITY_NORMAL,
     private val latency: Int = LATENCY_NORMAL,
+    val features: Set<String> = emptySet(),
 ) {
     fun getName(): String = name
     fun getLocale(): Locale = locale
+    val qualityValue: Int get() = quality
     fun getQuality(): Int = quality
     fun getLatency(): Int = latency
-    fun isNetworkConnectionRequired(): Boolean = false
-    fun getFeatures(): Set<String> = emptySet()
+    val isNetworkConnectionRequired: Boolean get() = false
+    fun getFeatures(): Set<String> = features
     override fun toString(): String = "Voice($name, $locale)"
 
     companion object {

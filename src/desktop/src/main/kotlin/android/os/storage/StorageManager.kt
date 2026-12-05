@@ -9,12 +9,12 @@ import java.io.File
  */
 open class StorageManager {
 
-    open fun getStorageVolumes(): List<StorageVolume> =
+    open val storageVolumes: List<StorageVolume> get() =
         File.listRoots()?.mapNotNull { root -> runCatching { StorageVolume(root) }.getOrNull() } ?: emptyList()
 
-    open fun getPrimaryStorageVolume(): StorageVolume? = getStorageVolumes().firstOrNull()
+    open val primaryStorageVolume: StorageVolume? get() = storageVolumes.firstOrNull()
 
-    open fun getStorageVolume(file: File): StorageVolume? = getStorageVolumes().firstOrNull()
+    open fun getStorageVolume(file: File): StorageVolume? = storageVolumes.firstOrNull()
 
     companion object {
         const val UUID_DEFAULT = "primary"
@@ -25,12 +25,12 @@ open class StorageManager {
 /** `StorageVolume`: a mounted root. */
 class StorageVolume internal constructor(private val root: File) {
 
-    fun getDirectory(): File = root
+    val directory: File get() = root
     fun getDescription(context: android.content.Context?): String = root.path
-    fun getUuid(): String? = null
-    fun getState(): String = "mounted"
-    fun isRemovable(): Boolean = false
-    fun isPrimary(): Boolean = true
+    val uuid: String? get() = null
+    val state: String get() = "mounted"
+    val isRemovable: Boolean get() = false
+    val isPrimary: Boolean get() = true
     fun isEmulated(): Boolean = false
     fun getMediaStoreVolumeName(): String? = "external_primary"
     override fun toString(): String = "StorageVolume(${root.path})"

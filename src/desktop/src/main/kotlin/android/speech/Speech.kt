@@ -23,11 +23,13 @@ open class SpeechRecognizer {
         fun onResults(results: Bundle?)
         fun onPartialResults(partialResults: Bundle?)
         fun onEvent(eventType: Int, params: Bundle?)
+        fun onSegmentResults(segmentResults: Bundle) {}
+        fun onEndOfSegmentedSession() {}
     }
 
-    private val listeners = mutableListOf<RecognitionListener>()
+    private val listeners = mutableListOf<android.speech.RecognitionListener>()
 
-    open fun setRecognitionListener(listener: RecognitionListener?) {
+    open fun setRecognitionListener(listener: android.speech.RecognitionListener?) {
         listeners.clear()
         listener?.let { listeners += it }
     }
@@ -93,6 +95,13 @@ object RecognizerIntent {
     const val LANGUAGE_MODEL_WEB_SEARCH = "web_search"
     const val LANGUAGE_MODEL_COMMAND = "command"
     const val DETAILS_META_DATA = "android.speech.DETAILS"
+    const val EXTRA_AUDIO_SOURCE = "android.speech.extra.AUDIO_SOURCE"
+    const val EXTRA_AUDIO_SOURCE_ENCODING = "android.speech.extra.AUDIO_SOURCE_ENCODING"
+    const val EXTRA_AUDIO_SOURCE_SAMPLING_RATE = "android.speech.extra.AUDIO_SOURCE_SAMPLING_RATE"
+    const val EXTRA_AUDIO_SOURCE_CHANNEL_COUNT = "android.speech.extra.AUDIO_SOURCE_CHANNEL_COUNT"
+    const val EXTRA_SEGMENTED_SESSION = "android.speech.extra.SEGMENTED_SESSION"
+    const val EXTRA_ENABLE_LANGUAGE_SWITCH = "android.speech.extra.ENABLE_LANGUAGE_SWITCH"
+    const val EXTRA_MASK_OFFENSIVE_WORDS = "android.speech.extra.MASK_OFFENSIVE_WORDS"
 }
 
 /** `RecognitionSupport` / its callback, only ever read for capability reporting. */

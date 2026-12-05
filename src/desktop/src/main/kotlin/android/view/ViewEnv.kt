@@ -201,6 +201,8 @@ open class Window {
     open fun setLayout(width: Int, height: Int) {}
     open fun setGravity(gravity: Int) {}
     open fun setDecorFitsSystemWindows(fits: Boolean) {}
+    val decorView: View? get() = decorViewValue
+
     open fun getDecorView(): View? = decorViewValue
     open fun peekDecorView(): View? = decorViewValue
     open fun setTitle(title: CharSequence?) {}

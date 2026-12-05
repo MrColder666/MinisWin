@@ -7,6 +7,11 @@ class Intent(var action: String? = null, var data: android.net.Uri? = null) {
 
     constructor(action: String, uri: android.net.Uri) : this(action, uri as android.net.Uri?)
 
+    /** `Intent(Context, Class)` — the launch-an-activity form. */
+    constructor(context: android.content.Context?, cls: Class<*>?) : this((String?) null, (android.net.Uri?) null) {
+        component = cls?.let { android.content.ComponentName(context?.packageName ?: "", it.name) }
+    }
+
     @get:JvmName("jvmType")
     @set:JvmName("jvmSetType")
     var type: String? = null
@@ -14,6 +19,7 @@ class Intent(var action: String? = null, var data: android.net.Uri? = null) {
     @set:JvmName("jvmSetFlags")
     var flags: Int = 0
     var `package`: String? = null
+    var component: android.content.ComponentName? = null
 
     fun putExtra(name: String, value: String?) = apply { extras[name] = value }
     fun putExtra(name: String, value: Int) = apply { extras[name] = value }

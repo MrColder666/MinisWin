@@ -108,10 +108,30 @@ class DisplayMetrics {
  */
 open class Configuration {
 
+    constructor(other: Configuration) : this() {
+        setTo(other)
+    }
+
     @get:JvmName("jvmLocale")
     @set:JvmName("jvmSetLocale")
     var locale: Locale = Locale.getDefault()
+    var layoutDirection: Int = 0
+
+    @get:JvmName("jvmLocales")
     var locales: android.os.LocaleList = android.os.LocaleList.getDefault()
+        private set
+
+    fun setLocales(list: android.os.LocaleList) {
+        locales = list
+    }
+
+    fun setLayoutDirection(locale: java.util.Locale?) {
+        layoutDirection = if (locale != null && java.awt.ComponentOrientation.getOrientation(locale).isRightToLeft) {
+            1
+        } else {
+            0
+        }
+    }
     var orientation: Int = ORIENTATION_LANDSCAPE
     var screenWidthDp: Int = 1280
     var screenHeightDp: Int = 800
@@ -129,7 +149,7 @@ open class Configuration {
 
     fun setTo(other: Configuration) {
         locale = other.locale
-        locales = other.locales
+        setLocales(other.locales)
         orientation = other.orientation
         screenWidthDp = other.screenWidthDp
         screenHeightDp = other.screenHeightDp

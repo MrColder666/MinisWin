@@ -21,27 +21,27 @@ open class MediaPlayer {
 
     open var audioSessionId: Int = 0
 
-    interface OnPreparedListener {
+    fun interface OnPreparedListener {
         fun onPrepared(mp: MediaPlayer?)
     }
 
-    interface OnCompletionListener {
+    fun interface OnCompletionListener {
         fun onCompletion(mp: MediaPlayer?)
     }
 
-    interface OnErrorListener {
+    fun interface OnErrorListener {
         fun onError(mp: MediaPlayer?, what: Int, extra: Int): Boolean
     }
 
-    interface OnInfoListener {
+    fun interface OnInfoListener {
         fun onInfo(mp: MediaPlayer?, what: Int, extra: Int): Boolean
     }
 
-    interface OnBufferingUpdateListener {
+    fun interface OnBufferingUpdateListener {
         fun onBufferingUpdate(mp: MediaPlayer?, percent: Int)
     }
 
-    interface OnSeekCompleteListener {
+    fun interface OnSeekCompleteListener {
         fun onSeekComplete(mp: MediaPlayer?)
     }
 
@@ -51,7 +51,7 @@ open class MediaPlayer {
     private var volumeLeft = 1f
     private var volumeRight = 1f
     private var position = 0L
-    private var duration = 0L
+    private var durationMs = 0L
     private var dataSource: String? = null
 
     private var onPrepared: OnPreparedListener? = null
@@ -73,13 +73,13 @@ open class MediaPlayer {
 
     open fun prepare() {
         prepared = true
-        duration = durationOf(dataSource)
+        durationMs = durationOf(dataSource)
         onPrepared?.onPrepared(this)
     }
 
     open fun prepareAsync() {
         prepared = true
-        duration = durationOf(dataSource)
+        durationMs = durationOf(dataSource)
         android.os.Handler().post { onPrepared?.onPrepared(this) }
     }
 
@@ -92,8 +92,8 @@ open class MediaPlayer {
     open fun stop() { playing = false; position = 0 }
     open fun release() { playing = false; prepared = false }
     open fun reset() { release(); dataSource = null }
-    open fun isPlaying(): Boolean = playing
-    open fun isLooping(): Boolean = looping
+    open val isPlaying: Boolean get() = playing
+    open val isLooping: Boolean get() = looping
     open fun setLooping(looping: Boolean) { this.looping = looping }
     open fun setVolume(left: Float, right: Float) { volumeLeft = left; volumeRight = right }
     open fun setAudioStreamType(streamType: Int) {}
@@ -106,8 +106,11 @@ open class MediaPlayer {
     }
 
     open fun seekTo(msec: Long) = seekTo(msec.toInt())
-    open fun getCurrentPosition(): Int = position.toInt()
-    open fun getDuration(): Int = duration.toInt()
+    open val currentPosition: Int get() = position.toInt()
+    open val duration: Int get() = durationMs.toInt()
+
+    /** `MediaPlayer.playbackParams` — honoured by the port's own player. */
+    open var playbackParams: PlaybackParams = PlaybackParams()
     open fun getVideoWidth(): Int = 0
     open fun getVideoHeight(): Int = 0
 
@@ -372,8 +375,29 @@ open class AudioAttributes {
     }
 }
 
+/** `AudioRecordingConfiguration` — only read by the mic-in-use probe. */
+class AudioRecordingConfiguration(private val sessionId: Int = 0, private val silenced: Boolean = false) {
+    val clientAudioSessionId: Int get() = sessionId
+    val isClientSilenced: Boolean get() = silenced
+}
+
+/** `PlaybackParams` — playback speed/pitch for the port's own player. */
+class PlaybackParams {
+    var speed: Float = 1f
+        private set
+    var pitch: Float = 1f
+        private set
+
+    fun setSpeed(speed: Float): PlaybackParams = apply { this.speed = speed }
+    fun setPitch(pitch: Float): PlaybackParams = apply { this.pitch = pitch }
+    fun getSpeed(): Float = speed
+    fun getPitch(): Float = pitch
+}
+
 open class AudioFocusRequest {
-    class Builder(audioAttributes: AudioAttributes?) {
+    class Builder {
+        constructor(audioAttributes: AudioAttributes?)
+        constructor(gain: Int)
         private var willPause = false
 
         fun setAudioAttributes(attributes: AudioAttributes?): Builder = this
@@ -397,15 +421,22 @@ open class AudioFocusRequest {
  */
 open class AudioManager {
 
-    interface OnAudioFocusChangeListener {
+    fun interface OnAudioFocusChangeListener {
         fun onAudioFocusChange(focusChange: Int)
     }
 
     private var modeValue: Int = MODE_NORMAL
     private var musicVolume = 100
 
-    open fun getMode(): Int = modeValue
+    open val mode: Int get() = modeValue
     open fun setMode(mode: Int) { modeValue = mode }
+    open fun generateAudioSessionId(): Int = 1
+
+    /**
+     * `AudioManager.activeRecordingConfigurations`. The desktop captures through its own
+     * recorder, so nothing is ever registered here and the list stays empty.
+     */
+    open val activeRecordingConfigurations: List<AudioRecordingConfiguration> get() = emptyList()
     open fun isMusicActive(): Boolean = false
     open fun isSpeakerphoneOn(): Boolean = true
     open fun setSpeakerphoneOn(on: Boolean) {}

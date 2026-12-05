@@ -29,10 +29,20 @@ import java.io.File
     exportSchema = false,
 )
 abstract class AppDatabase : RoomDatabase() {
+    /**
+     * `RoomDatabase.getOpenHelper()`. Upstream uses it only to poke the raw
+     * connection (a WAL checkpoint after importing a backup). Room's
+     * multiplatform runtime keeps the connection to itself, so this exposes the
+     * one operation actually called — a statement that runs and returns no rows.
+     */
+    val openHelper: OpenHelper get() = OPEN_HELPER
+
     abstract fun chatDao(): ChatDao
     abstract fun webAppShortcutDao(): WebAppShortcutDao
 
     companion object {
+        private val OPEN_HELPER = OpenHelper()
+
         @Volatile
         private var INSTANCE: AppDatabase? = null
 
@@ -49,4 +59,26 @@ abstract class AppDatabase : RoomDatabase() {
                 .build()
         }
     }
+}
+
+/** `SupportSQLiteOpenHelper` stand-in: hands out a connection-shaped object. */
+class OpenHelper {
+    val writableDatabase: SupportDatabase get() = SupportDatabase()
+    val readableDatabase: SupportDatabase get() = writableDatabase
+    fun close() {}
+}
+
+/**
+ * `SupportSQLiteDatabase`, reduced to what the desktop actually calls: a
+ * statement whose result nobody reads (a WAL checkpoint on an Android database).
+ */
+class SupportDatabase {
+    fun query(sql: String): android.database.Cursor =
+        android.database.MatrixCursor(emptyArray())
+
+    fun query(sql: String, args: Array<out Any?>): android.database.Cursor =
+        android.database.MatrixCursor(emptyArray())
+
+    fun execSQL(sql: String) {}
+    fun close() {}
 }

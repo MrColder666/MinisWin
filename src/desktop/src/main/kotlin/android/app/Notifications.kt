@@ -288,6 +288,8 @@ class PendingIntent private constructor(
     private val flags: Int,
 ) {
 
+    var component: android.content.ComponentName? = null
+
     fun send() {
         intent?.let { runCatching { context.startActivity(it) } }
     }
@@ -498,7 +500,11 @@ class ApplicationExitInfo {
     @set:JvmName("jvmSetDescription")
     var description: String? = null
 
-    fun getTraceInputStream(): java.io.InputStream? = null
+    val status: Int get() = reason
+    val pss: Long get() = 0L
+    val rss: Long get() = 0L
+    val descriptionValue: String? get() = description
+    val traceInputStream: java.io.InputStream? get() = null
     fun getDescription(): String? = description
 
     companion object {

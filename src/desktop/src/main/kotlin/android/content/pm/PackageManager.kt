@@ -2,6 +2,18 @@ package android.content.pm
 
 /** `PackageManager` on the desktop: enough for version and feature probes. */
 open class PackageManager {
+
+    companion object {
+        const val FEATURE_MICROPHONE = "android.hardware.microphone"
+        const val FEATURE_CAMERA = "android.hardware.camera"
+        const val FEATURE_CAMERA_ANY = "android.hardware.camera.any"
+        const val FEATURE_TELEPHONY = "android.hardware.telephony"
+        const val FEATURE_TOUCHSCREEN = "android.hardware.touchscreen"
+        const val FEATURE_LOCATION_GPS = "android.hardware.location.gps"
+        const val PERMISSION_GRANTED = 0
+        const val PERMISSION_DENIED = -1
+        const val GET_META_DATA = 128
+    }
     class NameNotFoundException(message: String) : Exception(message)
 
     /** `ResolveInfo`: only the service info the speech probe inspects. */

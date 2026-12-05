@@ -19,6 +19,8 @@ interface RecognitionListener {
     fun onResults(results: android.os.Bundle?)
     fun onPartialResults(partialResults: android.os.Bundle?)
     fun onEvent(eventType: Int, params: android.os.Bundle?)
+    fun onSegmentResults(segmentResults: android.os.Bundle) {}
+    fun onEndOfSegmentedSession() {}
 }
 
 /**

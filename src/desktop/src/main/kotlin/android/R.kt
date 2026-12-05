@@ -40,6 +40,7 @@ object R {
         const val ic_menu_paste = 0x0108002b
         const val ic_menu_selectall = 0x0108002c
         const val stat_notify_chat = 0x0108002d
+        const val list_selector_background = 0x0108002e
     }
 
     object color {

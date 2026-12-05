@@ -56,6 +56,11 @@ object MinisApp : Context() {
 
     val chatRepository: ChatRepository by lazy { ChatRepository(chats.chatDao()) }
 
+    /** Environment-variable metadata + encrypted values (upstream `MinisApp` field). */
+    val envVarRepository: com.openminis.app.data.repository.EnvVarRepository by lazy {
+        com.openminis.app.data.repository.EnvVarRepository(this)
+    }
+
     val providerRepository: ProviderRepository by lazy { ProviderRepository(this) }
 
     val skillRepository: SkillRepository by lazy { SkillRepository(this) }

@@ -70,6 +70,17 @@ class RelativeDateTimeFormatter private constructor(
         }
     }
 
+    /** `format(double quantity, Direction, RelativeUnit)` — the ICU signature upstream uses. */
+    fun format(quantity: Double, direction: Direction, unit: RelativeUnit): String {
+        val n = quantity.toLong()
+        val unitText = unit.name.substringAfter('_').lowercase()
+        return when (direction) {
+            Direction.LAST -> "$n $unitText ago"
+            Direction.NEXT -> "in $n $unitText"
+            Direction.PLAIN -> "$n $unitText"
+        }
+    }
+
     fun format(duration: Duration): String = format(directionFor(duration), unitFor(duration), amountFor(duration))
 
     private fun directionFor(duration: Duration): Direction =

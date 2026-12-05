@@ -15,7 +15,7 @@ class LocaleList private constructor(private val delegate: List<Locale>) {
 
     fun size(): Int = delegate.size
 
-    fun isEmpty(): Boolean = delegate.isEmpty()
+    val isEmpty: Boolean get() = delegate.isEmpty()
 
     operator fun get(index: Int): Locale = delegate.getOrNull(index) ?: Locale.getDefault()
 

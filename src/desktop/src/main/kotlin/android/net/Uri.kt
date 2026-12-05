@@ -8,6 +8,10 @@ package android.net
 class Uri private constructor(private val raw: String) {
 
     val scheme: String? get() = runCatching { java.net.URI(raw).scheme }.getOrNull()
+    val authority: String?
+        get() = raw.substringAfter("://", "").substringBefore('/').substringBefore('?')
+            .takeIf { it.isNotEmpty() }
+
     val host: String? get() = runCatching { java.net.URI(raw).host }.getOrNull()
     val port: Int get() = runCatching { java.net.URI(raw).port }.getOrDefault(-1)
     val path: String? get() = runCatching { java.net.URI(raw).path }.getOrNull() ?: raw.substringAfter("://", raw)

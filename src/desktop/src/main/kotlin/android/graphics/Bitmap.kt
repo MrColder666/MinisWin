@@ -15,6 +15,11 @@ class Bitmap private constructor(val image: BufferedImage) {
     val width: Int get() = image.width
     val height: Int get() = image.height
 
+    /** Android frees native pixels here; the JVM's BufferedImage is the GC's business. */
+    fun recycle() {}
+
+    fun isRecycled(): Boolean = false
+
     fun getPixel(x: Int, y: Int): Int = image.getRGB(x, y)
     fun setPixel(x: Int, y: Int, color: Int) = image.setRGB(x, y, color)
 

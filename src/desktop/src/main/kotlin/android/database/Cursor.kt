@@ -18,6 +18,8 @@ interface Cursor : Closeable {
     fun isLast(): Boolean
     fun isBeforeFirst(): Boolean
     fun isAfterLast(): Boolean
+    val isReadOnly: Boolean get() = false
+
     fun isClosed(): Boolean
 
     fun moveToFirst(): Boolean
@@ -27,7 +29,7 @@ interface Cursor : Closeable {
     fun move(offset: Int): Boolean
     fun moveToPosition(position: Int): Boolean
 
-    fun getColumnCount(): Int
+    val columnCount: Int
     fun getColumnNames(): Array<String>
     fun getColumnIndex(columnName: String): Int
     fun getColumnIndexOrThrow(columnName: String): Int
@@ -85,7 +87,7 @@ abstract class AbstractCursor : Cursor {
         return position in 0 until rowCount
     }
 
-    override fun getColumnCount(): Int = columnNames.size
+    override val columnCount: Int = columnNames.size
     override fun getColumnNames(): Array<String> = columnNames.toTypedArray()
 
     override fun getColumnIndex(columnName: String): Int {

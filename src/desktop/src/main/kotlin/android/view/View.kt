@@ -19,11 +19,11 @@ import android.os.IBinder
  */
 open class View(val context: Context) {
 
-    /** What a parent needs to know about a child; the desktop tree is flat. */
     interface ViewParent {
-        fun requestLayout()
-    }
+    fun requestLayout()
+}
 
+/** What a parent needs to know about a child; the desktop tree is flat. */
     fun interface OnClickListener {
         fun onClick(v: View)
     }
@@ -60,7 +60,7 @@ open class View(val context: Context) {
 
     var windowToken: IBinder? = null
 
-    var parent: ViewParent? = null
+    var parent: android.view.ViewParent? = null
         private set
 
     private var widthPx: Int = 0
@@ -111,7 +111,7 @@ open class View(val context: Context) {
     }
 
 
-    internal fun attachToParent(parent: ViewParent?) {
+    internal fun attachToParent(parent: android.view.ViewParent?) {
         this.parent = parent
         if (parent != null) attachListeners.toList().forEach { runCatching { it.onViewAttachedToWindow(this) } }
         else attachListeners.toList().forEach { runCatching { it.onViewDetachedFromWindow(this) } }
@@ -280,7 +280,7 @@ open class View(val context: Context) {
  * `android.view.ViewGroup`. Children are held in an ordered list so a ported
  * container can add, remove and count them; there is no measure pass to run.
  */
-open class ViewGroup(context: Context) : View(context), View.ViewParent {
+open class ViewGroup(context: Context) : View(context), android.view.ViewParent {
 
     private val children = mutableListOf<View>()
     private var clipChildrenValue: Boolean = true

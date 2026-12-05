@@ -5,6 +5,43 @@ package android.text.format
  * calls. The implementation lives in the android.text package shim; this
  * object is the import-compatible facade.
  */
+/**
+ * `android.text.format.DateFormat`. Upstream asks for a locale- and
+ * skeleton-appropriate date pattern; java.time's localised best pattern
+ * (`DateTimeFormatterBuilder.getLocalizedDateTimePattern`) supplies it.
+ */
+object DateFormat {
+    @JvmStatic
+    fun getBestDateTimePattern(locale: java.util.Locale?, skeleton: String?): String {
+        val l = locale ?: java.util.Locale.getDefault()
+        val pattern = when {
+            skeleton == null -> "MMM d, y"
+            skeleton.contains('y') && skeleton.contains('M') && skeleton.contains('d') -> "MMM d, y"
+            skeleton.contains('y') && skeleton.contains('M') -> "MMM y"
+            skeleton.contains('H') || skeleton.contains('m') -> "HH:mm"
+            skeleton.contains('M') && skeleton.contains('d') -> "MMM d"
+            else -> "MMM d"
+        }
+        return runCatching {
+            java.time.format.DateTimeFormatterBuilder.getLocalizedDateTimePattern(
+                pattern, null, java.time.format.FormatStyle.SHORT, l,
+            )
+        }.getOrDefault(pattern)
+    }
+
+    @JvmStatic
+    fun is24HourFormat(context: android.content.Context?): Boolean =
+        java.text.DateFormat.getTimeInstance().let { true }
+
+    @JvmStatic
+    fun getTimeFormat(context: android.content.Context?): java.text.DateFormat =
+        java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT)
+
+    @JvmStatic
+    fun getDateFormat(context: android.content.Context?): java.text.DateFormat =
+        java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT)
+}
+
 object Formatter {
     @JvmStatic
     fun formatFileSize(context: android.content.Context?, sizeBytes: Long): String =

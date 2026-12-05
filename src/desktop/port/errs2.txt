@@ -1,0 +1,314 @@
+com/openminis/app/auth/OAuthRedirectActivity.kt:26:5 'onCreate' overrides nothing.
+com/openminis/app/auth/OAuthRedirectActivity.kt:27:15 Unresolved reference 'onCreate'.
+com/openminis/app/auth/OAuthRedirectActivity.kt:103:17 Inapplicable candidate(s): constructor(action: String, uri: Uri): Intent
+com/openminis/app/auth/OAuthRedirectActivity.kt:103:48 Unresolved reference 'MainActivity'.
+com/openminis/app/auth/OAuthRedirectActivity.kt:103:68 Cannot infer type for type parameter 'T'. Specify it explicitly.
+com/openminis/app/auth/OAuthRedirectActivity.kt:103:68 Unresolved reference. None of the following candidates is applicable because of a receiver type mismatch:
+com/openminis/app/backup/BackupExporter.kt:533:60 Unresolved reference 'envVarRepository'.
+com/openminis/app/backup/BackupExporter.kt:534:29 Unresolved reference 'entries'.
+com/openminis/app/backup/BackupExporter.kt:534:47 Cannot infer type for type parameter 'T'. Specify it explicitly.
+com/openminis/app/backup/BackupExporter.kt:537:35 Unresolved reference 'it'.
+com/openminis/app/backup/BackupExporter.kt:537:48 Unresolved reference 'it'.
+com/openminis/app/backup/BackupExporter.kt:537:63 Unresolved reference 'it'.
+com/openminis/app/backup/BackupExporter.kt:537:84 Unresolved reference 'it'.
+com/openminis/app/backup/BackupExporter.kt:537:108 Unresolved reference 'it'.
+com/openminis/app/backup/BackupExporter.kt:545:52 Unresolved reference 'size'.
+com/openminis/app/backup/BackupExporter.kt:566:68 Unresolved reference 'envVarRepository'.
+com/openminis/app/backup/BackupExporter.kt:567:23 Unresolved reference 'entries'.
+com/openminis/app/backup/BackupExporter.kt:568:39 Cannot infer type for type parameter 'K'. Specify it explicitly.
+com/openminis/app/backup/BackupExporter.kt:568:39 Cannot infer type for type parameter 'V'. Specify it explicitly.
+com/openminis/app/backup/BackupExporter.kt:568:54 Unresolved reference 'key'.
+com/openminis/app/backup/BackupExporter.kt:571:38 Unresolved reference 'key'.
+com/openminis/app/backup/BackupImporter.kt:632:9 Cannot infer type for type parameter 'R'. Specify it explicitly.
+com/openminis/app/backup/BackupImporter.kt:633:16 Unresolved reference 'openHelper'.
+com/openminis/app/backup/BackupImporter.kt:633:85 Cannot infer type for type parameter 'T'. Specify it explicitly.
+com/openminis/app/backup/BackupImporter.kt:633:85 Cannot infer type for type parameter 'R'. Specify it explicitly.
+com/openminis/app/backup/BackupImporter.kt:633:89 Cannot infer type for type parameter 'T'. Specify it explicitly.
+com/openminis/app/backup/BackupImporter.kt:633:94 Unresolved reference 'moveToFirst'.
+com/openminis/app/backup/BackupImporter.kt:634:11 Cannot infer type for type parameter 'T'. Specify it explicitly.
+com/openminis/app/backup/BackupImporter.kt:901:60 Unresolved reference 'envVarRepository'.
+com/openminis/app/backup/BackupImporter.kt:944:33 Unresolved reference 'entries'.
+com/openminis/app/backup/BackupImporter.kt:944:61 Unresolved reference 'it'.
+com/openminis/app/backup/BackupImporter.kt:950:36 Cannot infer type for type parameter 'K'. Specify it explicitly.
+com/openminis/app/backup/BackupImporter.kt:950:36 Cannot infer type for type parameter 'V'. Specify it explicitly.
+com/openminis/app/backup/BackupImporter.kt:950:54 Unresolved reference 'key'.
+com/openminis/app/backup/BackupImporter.kt:952:21 Unresolved reference 'not' for operator '!'.
+com/openminis/app/backup/BackupImporter.kt:954:26 Unresolved reference 'update'.
+com/openminis/app/backup/BackupImporter.kt:954:42 Unresolved reference 'id'.
+com/openminis/app/backup/BackupImporter.kt:954:55 Unresolved reference 'key'.
+com/openminis/app/backup/BackupImporter.kt:954:79 Unresolved reference 'note'.
+com/openminis/app/backup/BackupImporter.kt:972:22 Unresolved reference 'add'.
+com/openminis/app/backup/remote/LocalFolderDelivery.kt:59:17 Argument type mismatch: actual type is 'String?', but 'String' was expected.
+com/openminis/app/backup/remote/LocalFolderDelivery.kt:162:13 Argument type mismatch: actual type is 'String?', but 'String' was expected.
+com/openminis/app/backup/remote/LocalFolderDelivery.kt:166:13 Argument type mismatch: actual type is 'String?', but 'String' was expected.
+com/openminis/app/backup/remote/LocalFolderDelivery.kt:197:17 Argument type mismatch: actual type is 'String?', but 'String' was expected.
+com/openminis/app/config/audit/ConfigAuditLog.kt:163:30 Unresolved reference 'columnCount'.
+com/openminis/app/config/audit/ConfigAuditLog.kt:224:52 Unresolved reference 'isReadOnly'.
+com/openminis/app/crash/CrashFrequencyDetector.kt:577:63 Unresolved reference 'list_selector_background'.
+com/openminis/app/crash/CrashFrequencyDetector.kt:863:46 Unresolved reference 'DISPLAY_NAME'.
+com/openminis/app/crash/CrashFrequencyDetector.kt:864:46 Unresolved reference 'MIME_TYPE'.
+com/openminis/app/crash/CrashFrequencyDetector.kt:865:46 Unresolved reference 'RELATIVE_PATH'.
+com/openminis/app/crash/ExitInfoCollector.kt:144:40 Unresolved reference 'status'.
+com/openminis/app/crash/ExitInfoCollector.kt:147:37 Unresolved reference 'pss'.
+com/openminis/app/crash/ExitInfoCollector.kt:147:58 Unresolved reference 'rss'.
+com/openminis/app/crash/ExitInfoCollector.kt:200:14 Unresolved reference 'traceInputStream'.
+com/openminis/app/crash/ExitInfoCollector.kt:200:32 Cannot infer type for type parameter 'T'. Specify it explicitly.
+com/openminis/app/crash/ExitInfoCollector.kt:200:32 Cannot infer type for type parameter 'R'. Specify it explicitly.
+com/openminis/app/crash/ExitInfoCollector.kt:200:38 Cannot infer type for type parameter 'T'. Specify it explicitly.
+com/openminis/app/crash/ExitInfoCollector.kt:203:9 Null cannot be a value of a non-null type 'uninferred K (of fun <K> TRY_CALL)'.
+com/openminis/app/data/MountedFoldersStore.kt:119:13 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'String?'.
+com/openminis/app/data/MountedFoldersStore.kt:166:29 Unresolved reference 'isExternalStorageLegacy'.
+com/openminis/app/data/MountedFoldersStore.kt:180:45 Cannot infer type for type parameter 'R'. Specify it explicitly.
+com/openminis/app/data/MountedFoldersStore.kt:181:13 Cannot infer type for type parameter 'R'. Specify it explicitly.
+com/openminis/app/data/MountedFoldersStore.kt:182:41 Unresolved reference 'releasePersistableUriPermission'.
+com/openminis/app/data/MountedFoldersStore.kt:259:37 Unresolved reference 'authority'.
+com/openminis/app/data/MountedFoldersStore.kt:325:17 Unresolved reference 'storageVolumes'.
+com/openminis/app/data/MountedFoldersStore.kt:325:47 Unresolved reference 'it'.
+com/openminis/app/data/MountedFoldersStore.kt:326:19 Unresolved reference 'directory'.
+com/openminis/app/data/MountedFoldersStore.kt:326:44 Cannot infer type for type parameter 'T'. Specify it explicitly.
+com/openminis/app/data/MountedFoldersStore.kt:326:44 Cannot infer type for type parameter 'R'. Specify it explicitly.
+com/openminis/app/data/MountedFoldersStore.kt:326:48 Cannot infer type for type parameter 'T'. Specify it explicitly.
+com/openminis/app/data/MountedFoldersStore.kt:382:33 Unresolved reference 'takePersistableUriPermission'.
+com/openminis/app/data/MountedFoldersStore.kt:391:9 Return type mismatch: expected 'String', actual 'String?'.
+com/openminis/app/data/repository/AppIconRepository.kt:67:36 Unresolved reference 'COMPONENT_ENABLED_STATE_ENABLED'.
+com/openminis/app/data/repository/AppIconRepository.kt:69:36 Unresolved reference 'COMPONENT_ENABLED_STATE_DISABLED'.
+com/openminis/app/data/repository/AppIconRepository.kt:74:36 Unresolved reference 'DONT_KILL_APP'.
+com/openminis/app/data/repository/ChatRepository.kt:320:55 Unresolved reference 'db'.
+com/openminis/app/data/repository/ChatRepository.kt:324:55 Unresolved reference 'db'.
+com/openminis/app/data/repository/ChatRepository.kt:356:33 Unresolved reference 'db'.
+com/openminis/app/data/repository/ChatRepository.kt:729:29 Unresolved reference 'db'.
+com/openminis/app/data/repository/ChatRepository.kt:796:29 Unresolved reference 'db'.
+com/openminis/app/debug/HeadlessChatRunner.kt:80:24 Cannot access 'constructor(impl: ViewModelProviderImpl): ViewModelProvider': it is private in 'androidx.lifecycle.ViewModelProvider'.
+com/openminis/app/debug/HeadlessChatRunner.kt:100:62 Argument type mismatch: actual type is 'Class<ChatViewModel>', but 'KClass<ChatViewModel>' was expected.
+com/openminis/app/debug/HeadlessChatRunner.kt:598:18 Cannot infer type for type parameter 'T'. Specify it explicitly.
+com/openminis/app/debug/HeadlessChatRunner.kt:598:34 Argument type mismatch: actual type is 'Class<ChatViewModel>', but 'KClass<uninferred T (of fun <T : ViewModel> get)>' was expected.
+com/openminis/app/debug/HeadlessChatRunner.kt:599:29 Unresolved reference 'isStreaming'.
+com/openminis/app/debug/HeadlessChatRunner.kt:600:28 Unresolved reference 'cancelStream'.
+com/openminis/app/diagnostics/EnvironmentBanner.kt:44:32 Unresolved reference 'memoryClass'.
+com/openminis/app/diagnostics/EnvironmentBanner.kt:52:34 Unresolved reference 'DISPLAY'.
+com/openminis/app/diagnostics/HangDetector.kt:228:37 Unresolved reference 'getMyMemoryState'.
+com/openminis/app/diagnostics/HangDetector.kt:229:78 Unresolved reference 'IMPORTANCE_FOREGROUND'.
+com/openminis/app/diagnostics/HangDetector.kt:230:82 Unresolved reference 'IMPORTANCE_VISIBLE'.
+com/openminis/app/diagnostics/HangDetector.kt:439:36 Unresolved reference 'thread'.
+com/openminis/app/diagnostics/HangDetector.kt:505:32 Unresolved reference 'thread'.
+com/openminis/app/diagnostics/HangDetector.kt:527:47 Unresolved reference 'thread'.
+com/openminis/app/i18n/LocaleAwareCase.kt:37:44 Function invocation 'isEmpty()' expected.
+com/openminis/app/i18n/LocaleWrap.kt:50:36 Too many arguments for 'constructor(): Configuration'.
+com/openminis/app/i18n/LocaleWrap.kt:55:20 Unresolved reference 'setLocales'.
+com/openminis/app/i18n/LocaleWrap.kt:62:16 Unresolved reference 'setLayoutDirection'.
+com/openminis/app/i18n/LocaleWrap.kt:87:42 Unresolved reference 'layoutDirection'.
+com/openminis/app/i18n/LocaleWrap.kt:90:13 Unresolved reference 'setLayoutDirection'.
+com/openminis/app/network/NetworkHub.kt:459:38 Inapplicable candidate(s): constructor(action: String, uri: Uri): Intent
+com/openminis/app/network/NetworkHub.kt:459:75 Unresolved reference 'MainActivity'.
+com/openminis/app/network/NetworkHub.kt:459:95 Cannot infer type for type parameter 'T'. Specify it explicitly.
+com/openminis/app/network/NetworkHub.kt:459:95 Unresolved reference. None of the following candidates is applicable because of a receiver type mismatch:
+com/openminis/app/network/NetworkMonitor.kt:103:68 This type does not have a constructor.
+com/openminis/app/network/NetworkMonitor.kt:146:12 Unresolved reference 'registerNetworkCallback'.
+com/openminis/app/network/ShellTransparentNet.kt:88:94 This type does not have a constructor.
+com/openminis/app/network/ShellTransparentNet.kt:89:21 'onLinkPropertiesChanged' overrides nothing.
+com/openminis/app/network/TailscalePathMonitor.kt:49:87 This type does not have a constructor.
+com/openminis/app/network/TailscalePathMonitor.kt:50:13 'onLinkPropertiesChanged' overrides nothing.
+com/openminis/app/power/PowerOptimizationManager.kt:164:22 Unresolved reference 'component'.
+com/openminis/app/provider/ImageBudget.kt:925:28 Unresolved reference 'recycle'.
+com/openminis/app/scheduled/ScheduledTaskManager.kt:308:29 Argument type mismatch: actual type is 'Context', but 'String' was expected.
+com/openminis/app/scheduled/ScheduledTaskManager.kt:308:38 Argument type mismatch: actual type is 'Class<ScheduledTaskAlarmReceiver>', but 'Uri' was expected.
+com/openminis/app/speech/MicInUse.kt:52:23 Unresolved reference 'mode'.
+com/openminis/app/speech/MicInUse.kt:62:16 Cannot infer type for type parameter 'R'. Specify it explicitly.
+com/openminis/app/speech/MicInUse.kt:64:16 Unresolved reference 'activeRecordingConfigurations'.
+com/openminis/app/speech/MicInUse.kt:64:52 Unresolved reference 'it'.
+com/openminis/app/speech/MicInUse.kt:64:97 Unresolved reference 'it'.
+com/openminis/app/speech/ProviderSpeechRecognitionEngine.kt:276:26 Unresolved reference 'state'.
+com/openminis/app/speech/ReadAloudAudioFocus.kt:169:57 Argument type mismatch: actual type is 'Int', but 'AudioAttributes?' was expected.
+com/openminis/app/speech/ReadAloudAudioFocus.kt:171:44 Argument type mismatch: actual type is 'Function0<Unit>', but 'AudioManager.OnAudioFocusChangeListener?' was expected.
+com/openminis/app/speech/ReadAloudAudioFocus.kt:171:60 Unresolved reference 'it'.
+com/openminis/app/speech/ReadAloudBoost.kt:33:37 Unresolved reference 'enabled'.
+com/openminis/app/speech/ReadAloudBoost.kt:47:13 Unresolved reference 'enabled'.
+com/openminis/app/speech/ReadAloudPlayer.kt:82:40 Cannot infer type for type parameter 'R'. Specify it explicitly.
+com/openminis/app/speech/ReadAloudPlayer.kt:83:63 Unresolved reference 'generateAudioSessionId'.
+com/openminis/app/speech/ReadAloudPlayer.kt:538:44 Argument type mismatch: actual type is 'Function0<Unit>', but 'MediaPlayer.OnCompletionListener?' was expected.
+com/openminis/app/speech/ReadAloudPlayer.kt:539:39 Argument type mismatch: actual type is 'Function3<ERROR CLASS: Unknown return lambda parameter type, ERROR CLASS: Unknown return lambda parameter type, ERROR CLASS: Unknown return lambda parameter type, Boolean>', but 'MediaPlayer.OnErrorListener?' was expected.
+com/openminis/app/speech/ReadAloudPlayer.kt:539:41 Cannot infer type for implicit value parameter 'it'. Specify it explicitly.
+com/openminis/app/speech/ReadAloudPlayer.kt:539:44 Cannot infer type for value parameter 'what'. Specify it explicitly.
+com/openminis/app/speech/ReadAloudPlayer.kt:539:50 Cannot infer type for value parameter 'extra'. Specify it explicitly.
+com/openminis/app/speech/ReadAloudPlayer.kt:567:28 Unresolved reference 'playbackParams'.
+com/openminis/app/speech/ReadAloudPlayer.kt:567:48 Unresolved reference 'playbackParams'.
+com/openminis/app/speech/ReadAloudPlayer.kt:691:17 Function invocation 'isPlaying()' expected.
+com/openminis/app/speech/SpeechRecognitionManager.kt:103:55 Unresolved reference 'FEATURE_MICROPHONE'.
+com/openminis/app/speech/SystemSpeechRecognitionEngine.kt:582:42 Argument type mismatch: actual type is '<anonymous>', but 'SpeechRecognizer.RecognitionListener?' was expected.
+com/openminis/app/speech/SystemSpeechRecognitionEngine.kt:895:43 Unresolved reference 'EXTRA_AUDIO_SOURCE'.
+com/openminis/app/speech/SystemSpeechRecognitionEngine.kt:896:43 Unresolved reference 'EXTRA_AUDIO_SOURCE_ENCODING'.
+com/openminis/app/speech/SystemSpeechRecognitionEngine.kt:897:43 Unresolved reference 'EXTRA_AUDIO_SOURCE_SAMPLING_RATE'.
+com/openminis/app/speech/SystemSpeechRecognitionEngine.kt:898:43 Unresolved reference 'EXTRA_AUDIO_SOURCE_CHANNEL_COUNT'.
+com/openminis/app/speech/SystemSpeechRecognitionEngine.kt:930:38 Unresolved reference 'EXTRA_SEGMENTED_SESSION'.
+com/openminis/app/speech/SystemSpeechRecognitionEngine.kt:931:38 Unresolved reference 'EXTRA_AUDIO_SOURCE'.
+com/openminis/app/speech/SystemSpeechRecognitionEngine.kt:1027:9 'onSegmentResults' overrides nothing.
+com/openminis/app/speech/SystemSpeechRecognitionEngine.kt:1048:9 'onEndOfSegmentedSession' overrides nothing.
+com/openminis/app/speech/SystemTtsVoiceCatalog.kt:74:13 Cannot infer type for type parameter 'R'. Specify it explicitly.
+com/openminis/app/speech/SystemTtsVoiceCatalog.kt:74:31 Unresolved reference 'voices'.
+com/openminis/app/speech/SystemTtsVoiceCatalog.kt:74:41 Cannot infer type for type parameter 'T'. Specify it explicitly.
+com/openminis/app/speech/SystemTtsVoiceCatalog.kt:84:29 Unresolved reference 'features'.
+com/openminis/app/speech/SystemTtsVoiceCatalog.kt:84:61 Unresolved reference 'Engine'.
+com/openminis/app/speech/SystemTtsVoiceCatalog.kt:86:33 Cannot access 'val name: String': it is private in 'android.speech.tts.Voice'.
+com/openminis/app/speech/SystemTtsVoiceCatalog.kt:88:29 Function invocation 'isNetworkConnectionRequired()' expected.
+com/openminis/app/speech/SystemTtsVoiceCatalog.kt:89:30 Cannot access 'val locale: Locale': it is private in 'android.speech.tts.Voice'.
+com/openminis/app/speech/SystemTtsVoiceCatalog.kt:89:74 Cannot access 'val locale: Locale': it is private in 'android.speech.tts.Voice'.
+com/openminis/app/speech/SystemTtsVoiceCatalog.kt:95:38 Cannot access 'val name: String': it is private in 'android.speech.tts.Voice'.
+com/openminis/app/speech/SystemTtsVoiceCatalog.kt:95:70 Cannot access 'val locale: Locale': it is private in 'android.speech.tts.Voice'.
+com/openminis/app/speech/TextToSpeechManager.kt:265:61 Argument type mismatch: actual type is 'Bundle', but 'Map<String, String>?' was expected.
+com/openminis/app/speech/TextToSpeechManager.kt:299:59 Argument type mismatch: actual type is 'Bundle', but 'Map<String, String>?' was expected.
+com/openminis/app/speech/TextToSpeechManager.kt:388:49 Argument type mismatch: actual type is 'Bundle', but 'Map<String, String>?' was expected.
+com/openminis/app/speech/TextToSpeechManager.kt:444:21 Cannot infer type for type parameter 'R'. Specify it explicitly.
+com/openminis/app/speech/TextToSpeechManager.kt:444:40 Unresolved reference 'voices'.
+com/openminis/app/speech/TextToSpeechManager.kt:444:62 Unresolved reference 'it'.
+com/openminis/app/speech/TextToSpeechManager.kt:446:40 Argument type mismatch: actual type is 'Any', but 'Voice?' was expected.
+com/openminis/app/speech/TextToSpeechManager.kt:497:13 Unresolved reference 'putFloat'.
+com/openminis/app/speech/TextToSpeechManager.kt:497:35 Unresolved reference 'Engine'.
+com/openminis/app/speech/TextToSpeechManager.kt:498:57 Unresolved reference 'Engine'.
+com/openminis/app/speech/correction/PhoneticNormalizer.kt:75:50 Unresolved reference 'Transliterator'.
+com/openminis/app/speech/correction/PhoneticNormalizer.kt:75:66 Property delegate must have a 'getValue(PinyinNormalizer, KProperty1<PinyinNormalizer, ERROR CLASS: Symbol not found for android.icu.text.Transliterator?>)' method. None of the following functions is applicable:
+com/openminis/app/speech/correction/PhoneticNormalizer.kt:75:69 Cannot infer type for type parameter 'T'. Specify it explicitly.
+com/openminis/app/speech/correction/PhoneticNormalizer.kt:75:69 Cannot infer type for type parameter 'T'. Specify it explicitly.
+com/openminis/app/speech/correction/PhoneticNormalizer.kt:76:9 Cannot infer type for type parameter 'R'. Specify it explicitly.
+com/openminis/app/speech/correction/PhoneticNormalizer.kt:77:30 Unresolved reference 'Transliterator'.
+com/openminis/app/speech/correction/PhoneticNormalizer.kt:80:11 Cannot infer type for type parameter 'T'. Specify it explicitly.
+com/openminis/app/speech/correction/PhoneticNormalizer.kt:89:21 Cannot infer type for type parameter 'R'. Specify it explicitly.
+com/openminis/app/speech/correction/PhoneticNormalizer.kt:89:37 Unresolved reference 'transliterate'.
+com/openminis/app/speech/correction/VoiceCorrectionDb.kt:429:59 No value passed for parameter 'flags'.
+com/openminis/app/ui/NewerDatabaseGuidanceScreen.kt:20:34 Unresolved reference 'DatabaseVersionGuard'.
+com/openminis/app/ui/NewerDatabaseGuidanceScreen.kt:67:29 Unresolved reference 'DatabaseVersionGuard'.
+com/openminis/app/ui/browser/BrowserExternalSchemeHandler.kt:205:15 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'Intent?'.
+com/openminis/app/ui/browser/BrowserExternalSchemeHandler.kt:206:15 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'Intent?'.
+com/openminis/app/ui/browser/BrowserExternalSchemeHandler.kt:207:15 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'Intent?'.
+com/openminis/app/ui/browser/BrowserExternalSchemeHandler.kt:209:30 Only safe (?.) or non-null asserted (!!.) calls are allowed on a nullable receiver of type 'Intent?'.
+com/openminis/app/ui/browser/BrowserExternalSchemeHandler.kt:212:35 Argument type mismatch: actual type is 'Intent?', but 'Intent' was expected.
+com/openminis/app/ui/chat/ChatAssistantMessageUI.kt:360:39 Unresolved reference 'DateFormat'.
+com/openminis/app/ui/chat/ChatComposerWidgets.kt:875:38 None of the following candidates is applicable:
+com/openminis/app/ui/chat/ChatComposerWidgets.kt:919:41 None of the following candidates is applicable:
+com/openminis/app/ui/chat/ChatScreen.kt:248:43 Unresolved reference 'isImeVisible'.
+com/openminis/app/ui/chat/ChatScreen.kt:847:27 Unresolved reference 'isChangingConfigurations'.
+com/openminis/app/ui/chat/ChatScreen.kt:2997:70 None of the following candidates is applicable:
+com/openminis/app/ui/chat/ChatScreen.kt:6368:36 Unresolved reference 'drawRoundRect'.
+com/openminis/app/ui/chat/ChatScreen.kt:6378:36 Unresolved reference 'drawRoundRect'.
+com/openminis/app/ui/chat/ChatScreen.kt:6859:55 Unresolved reference 'isImeVisible'.
+com/openminis/app/ui/chat/ChatScreen.kt:7659:57 None of the following candidates is applicable:
+com/openminis/app/ui/chat/ChatScreen.kt:8507:23 Cannot infer type for type parameter 'R'. Specify it explicitly.
+com/openminis/app/ui/chat/ChatScreen.kt:8508:30 Unresolved reference 'media'.
+com/openminis/app/ui/chat/ChatToolDetailUI.kt:954:63 None of the following candidates is applicable:
+com/openminis/app/ui/chat/ChatToolDetailUI.kt:1095:50 None of the following candidates is applicable:
+com/openminis/app/ui/chat/ChatViewModel.kt:701:13 'create' overrides nothing. Potential signatures for overriding:
+com/openminis/app/ui/chat/ChatViewModelStore.kt:210:70 Cannot infer type for type parameter 'R'. Specify it explicitly.
+com/openminis/app/ui/chat/ChatViewModelStore.kt:211:9 Cannot infer type for type parameter 'T'. Specify it explicitly.
+com/openminis/app/ui/chat/ChatViewModelStore.kt:211:28 Cannot access 'constructor(impl: ViewModelProviderImpl): ViewModelProvider': it is private in 'androidx.lifecycle.ViewModelProvider'.
+com/openminis/app/ui/chat/ChatViewModelStore.kt:214:17 'create' overrides nothing. Potential signatures for overriding:
+com/openminis/app/ui/chat/ChatViewModelStore.kt:217:11 Argument type mismatch: actual type is 'Class<ChatViewModel>', but 'KClass<uninferred T (of fun <T : ViewModel> get)>' was expected.
+com/openminis/app/ui/chat/ComposerPlaceholderUi.kt:32:45 Interface 'interface TouchExplorationStateChangeListener : Any' does not have constructors.
+com/openminis/app/ui/chat/ComposerPlaceholderUi.kt:32:83 Cannot infer type for value parameter 'on'. Specify it explicitly.
+com/openminis/app/ui/chat/ContextUsageHintUi.kt:236:21 Too many arguments for 'fun addRoundRect(left: Float, top: Float, right: Float, bottom: Float, rx: Float, ry: Float): Unit'.
+com/openminis/app/ui/chat/ContextUsageHintUi.kt:236:43 Unresolved reference 'Direction'.
+com/openminis/app/ui/chat/ContextUsageHintUi.kt:242:29 Argument type mismatch: actual type is 'android.graphics.Path', but 'org.jetbrains.skia.Path' was expected.
+com/openminis/app/ui/chat/ContextUsageHintUi.kt:256:17 Unresolved reference 'maskFilter'.
+com/openminis/app/ui/chat/ContextUsageHintUi.kt:256:47 Unresolved reference 'BlurMaskFilter'.
+com/openminis/app/ui/chat/ContextUsageHintUi.kt:258:38 Unresolved reference 'BlurMaskFilter'.
+com/openminis/app/ui/chat/ContextUsageHintUi.kt:261:29 Argument type mismatch: actual type is 'android.graphics.Path', but 'org.jetbrains.skia.Path' was expected.
+com/openminis/app/ui/chat/ContextUsageHintUi.kt:261:38 Argument type mismatch: actual type is 'android.graphics.Paint', but 'org.jetbrains.skia.Paint' was expected.
+com/openminis/app/ui/chat/HelperUi.kt:1208:38 None of the following candidates is applicable:
+com/openminis/app/ui/chat/KatexWebViewPool.kt:105:9 'sizeOf' overrides nothing.
+com/openminis/app/ui/chat/KatexWebViewPool.kt:106:26 Unresolved reference 'allocationByteCount'.
+com/openminis/app/ui/chat/KatexWebViewPool.kt:228:129 Unresolved reference 'url'.
+com/openminis/app/ui/chat/KatexWebViewPool.kt:255:49 Unresolved reference 'webview'.
+com/openminis/app/ui/chat/KatexWebViewPool.kt:317:16 Unresolved reference 'draw'.
+com/openminis/app/ui/chat/MinisTextKitGesture.kt:119:43 Unresolved reference 'ViewConfiguration'.
+com/openminis/app/ui/chat/MinisTextKitGesture.kt:121:43 Unresolved reference 'ViewConfiguration'.
+com/openminis/app/ui/chat/ReadingAnchor.kt:186:13 Unresolved reference 'activeRecordingConfigurations'.
+com/openminis/app/ui/chat/ScheduledTaskCard.kt:247:21 Argument type mismatch: actual type is 'Double', but 'RelativeDateTimeFormatter.Direction' was expected.
+com/openminis/app/ui/chat/ScheduledTaskCard.kt:247:39 Argument type mismatch: actual type is 'RelativeDateTimeFormatter.Direction', but 'RelativeDateTimeFormatter.RelativeUnit' was expected.
+com/openminis/app/ui/chat/ScheduledTaskCard.kt:247:98 Argument type mismatch: actual type is 'RelativeDateTimeFormatter.RelativeUnit', but 'Long' was expected.
+com/openminis/app/ui/chat/ScheduledTaskDetailSheet.kt:652:49 Unresolved reference 'DateFormat'.
+com/openminis/app/ui/chat/ScheduledTaskPill.kt:409:12 Cannot infer type for type parameter 'R'. Specify it explicitly.
+com/openminis/app/ui/chat/ScheduledTaskPill.kt:409:67 Unresolved reference 'formatMeasures'.
+com/openminis/app/ui/chat/ScheduledTaskPill.kt:434:21 Cannot infer type for type parameter 'R'. Specify it explicitly.
+com/openminis/app/ui/chat/ScheduledTaskPill.kt:439:83 Unresolved reference 'formatMeasures'.
+com/openminis/app/ui/chat/SessionSkillsSheet.kt:50:37 Unresolved reference 'ImagePreview'.
+com/openminis/app/ui/chat/SessionSkillsSheet.kt:51:37 Unresolved reference 'TextPreview'.
+com/openminis/app/ui/chat/SessionSkillsSheet.kt:432:27 Unresolved reference 'ImagePreview'.
+com/openminis/app/ui/chat/SessionSkillsSheet.kt:432:51 Unresolved reference 'TextPreview'.
+com/openminis/app/ui/chat/StopChoiceDialog.kt:133:72 No parameter with name 'decorFitsSystemWindows' found.
+com/openminis/app/ui/chat/StreamingMarkdownText.kt:318:7 Unresolved reference 'fontMetrics'.
+com/openminis/app/ui/chat/StreamingMarkdownText.kt:3039:42 None of the following candidates is applicable:
+com/openminis/app/ui/chat/StreamingMarkdownText.kt:3189:45 None of the following candidates is applicable:
+com/openminis/app/ui/chat/StreamingMarkdownText.kt:3390:30 Unresolved reference 'media'.
+com/openminis/app/ui/chat/StreamingMarkdownText.kt:3417:36 None of the following candidates is applicable:
+com/openminis/app/ui/chat/StreamingMarkdownText.kt:3474:30 Cannot access 'var duration: Long': it is private in 'android.media.MediaPlayer'.
+com/openminis/app/ui/chat/StreamingMarkdownText.kt:3478:39 Unresolved reference 'currentPosition'.
+com/openminis/app/ui/chat/StreamingMarkdownText.kt:3479:25 Function invocation 'isPlaying()' expected.
+com/openminis/app/ui/chat/StreamingMarkdownText.kt:3484:41 Argument type mismatch: actual type is 'Function0<Unit>', but 'MediaPlayer.OnCompletionListener?' was expected.
+com/openminis/app/ui/chat/StreamingMarkdownText.kt:3540:96 Argument type mismatch: actual type is 'Long', but 'Int' was expected.
+com/openminis/app/ui/chat/StreamingMarkdownText.kt:4248:60 Unresolved reference 'isCurrentThread'.
+com/openminis/app/ui/chat/SubAgentRunDetail.kt:436:21 None of the following candidates is applicable:
+com/openminis/app/ui/chat/voice/SpeechPlayerCapsule.kt:604:62 None of the following candidates is applicable:
+com/openminis/app/ui/components/DecorativeAnimation.kt:11:37 Unresolved reference 'AndroidUiDispatcher'.
+com/openminis/app/ui/components/DecorativeAnimation.kt:86:40 Unresolved reference 'AndroidUiDispatcher'.
+com/openminis/app/ui/components/DecorativeAnimation.kt:86:40 Argument type mismatch: actual type is 'String', but 'CoroutineContext' was expected.
+com/openminis/app/ui/components/DocumentEditorField.kt:134:42 Unresolved reference 'rootView'.
+com/openminis/app/ui/components/FullscreenImageViewer.kt:118:28 Unresolved reference 'context'.
+com/openminis/app/ui/components/FullscreenImageViewer.kt:119:36 Argument type mismatch: actual type is 'Any?', but 'View' was expected.
+com/openminis/app/ui/components/FullscreenImageViewer.kt:155:13 No parameter with name 'decorFitsSystemWindows' found.
+com/openminis/app/ui/components/FullscreenImageViewer.kt:167:49 Unresolved reference 'parent'.
+com/openminis/app/ui/components/FullscreenImageViewer.kt:177:62 Unresolved reference 'decorView'.
+com/openminis/app/ui/components/FullscreenImageViewer.kt:581:82 Unresolved reference 'EXTERNAL_CONTENT_URI'.
+com/openminis/app/ui/components/FullscreenImageViewer.kt:614:82 Unresolved reference 'EXTERNAL_CONTENT_URI'.
+com/openminis/app/ui/components/FullscreenImageViewer.kt:649:25 Unresolved reference 'ViewParent'.
+com/openminis/app/ui/components/HardwareKeyboard.kt:89:37 Operator '==' cannot be applied to 'BigInteger' and 'Int'.
+com/openminis/app/ui/components/HardwareKeyboard.kt:89:40 Unresolved reference 'sources'.
+com/openminis/app/ui/components/HardwareKeyboard.kt:90:29 Unresolved reference 'keyboardType'.
+com/openminis/app/ui/components/HardwareKeyboard.kt:90:45 Function invocation 'isVirtual()' expected.
+com/openminis/app/ui/components/HardwareKeyboard.kt:90:58 Function invocation 'isExternal()' expected.
+com/openminis/app/ui/components/ImageGalleryViewer.kt:121:28 Unresolved reference 'context'.
+com/openminis/app/ui/components/ImageGalleryViewer.kt:157:13 No parameter with name 'decorFitsSystemWindows' found.
+com/openminis/app/ui/components/ImageGalleryViewer.kt:161:49 Unresolved reference 'parent'.
+com/openminis/app/ui/components/ImageGalleryViewer.kt:171:62 Unresolved reference 'decorView'.
+com/openminis/app/ui/components/ImageGalleryViewer.kt:392:25 Unresolved reference 'ViewParent'.
+com/openminis/app/ui/components/QuickTestSheet.kt:327:34 None of the following candidates is applicable:
+com/openminis/app/ui/components/QuickTestSheet.kt:375:44 Argument type mismatch: actual type is 'Function0<Unit>', but 'MediaPlayer.OnCompletionListener?' was expected.
+com/openminis/app/ui/components/QuickTestSheet.kt:603:26 Unresolved reference 'language'.
+com/openminis/app/ui/components/QuickTestSheet.kt:613:62 Argument type mismatch: actual type is 'Bundle', but 'Map<String, String>?' was expected.
+com/openminis/app/ui/components/QuickTestSheet.kt:613:89 Too many arguments for 'fun synthesizeToFile(text: String?, params: Map<String, String>?, file: File?): Int'.
+com/openminis/app/ui/markdown/MarkdownText.kt:119:46 Unresolved reference 'MathBlockView'.
+com/openminis/app/ui/markdown/MarkdownText.kt:188:13 Unresolved reference 'KaTeXRenderView'.
+com/openminis/app/ui/markdown/MarkdownText.kt:482:13 Unresolved reference 'KaTeXRenderView'.
+com/openminis/app/ui/markdown/MarkdownText.kt:891:36 None of the following candidates is applicable:
+com/openminis/app/ui/markdown/MarkdownText.kt:946:30 Cannot access 'var duration: Long': it is private in 'android.media.MediaPlayer'.
+com/openminis/app/ui/markdown/MarkdownText.kt:951:39 Unresolved reference 'currentPosition'.
+com/openminis/app/ui/markdown/MarkdownText.kt:952:25 Function invocation 'isPlaying()' expected.
+com/openminis/app/ui/markdown/MarkdownText.kt:957:36 Interface 'interface OnCompletionListener : Any' does not have constructors.
+com/openminis/app/ui/markdown/MarkdownText.kt:1020:66 Argument type mismatch: actual type is 'Long', but 'Int' was expected.
+com/openminis/app/ui/navigation/AppNavigation.kt:1290:17 No parameter with name 'decorFitsSystemWindows' found.
+com/openminis/app/ui/navigation/ChatSplitScaffold.kt:715:42 Unresolved reference 'PointerIcon'.
+com/openminis/app/ui/navigation/ChatSplitScaffold.kt:717:46 Unresolved reference 'PointerIcon'.
+com/openminis/app/ui/quota/QuotaUi.kt:204:25 Argument type mismatch: actual type is 'Double', but 'RelativeDateTimeFormatter.Direction' was expected.
+com/openminis/app/ui/quota/QuotaUi.kt:204:43 Argument type mismatch: actual type is 'RelativeDateTimeFormatter.Direction', but 'RelativeDateTimeFormatter.RelativeUnit' was expected.
+com/openminis/app/ui/quota/QuotaUi.kt:204:54 Argument type mismatch: actual type is 'RelativeDateTimeFormatter.RelativeUnit', but 'Long' was expected.
+com/openminis/app/ui/scheduled/ScheduledTasksViewModel.kt:207:17 'create' overrides nothing. Potential signatures for overriding:
+com/openminis/app/ui/sessions/SessionListScreen.kt:3381:47 Unresolved reference 'SweepGradient'.
+com/openminis/app/ui/sessions/SessionListScreen.kt:3398:28 Unresolved reference 'setRotate'.
+com/openminis/app/ui/sessions/SessionListViewModel.kt:115:13 'create' overrides nothing. Potential signatures for overriding:
+com/openminis/app/ui/sessions/SessionListViewModel.kt:964:57 Too many arguments for 'constructor(): Configuration'.
+com/openminis/app/ui/settings/AboutScreen.kt:55:55 Unresolved reference 'getApplicationIcon'.
+com/openminis/app/ui/settings/AboutScreen.kt:56:76 None of the following candidates is applicable:
+com/openminis/app/ui/settings/AppearanceScreen.kt:726:78 None of the following candidates is applicable:
+com/openminis/app/ui/settings/AppearanceScreen.kt:732:38 None of the following candidates is applicable:
+com/openminis/app/ui/settings/LogManagementScreen.kt:566:13 Unresolved reference 'clipData'.
+com/openminis/app/ui/settings/MountedFoldersScreen.kt:146:17 Unresolved reference 'authority'.
+com/openminis/app/ui/settings/ProviderListScreen.kt:252:57 Unresolved reference 'longPressDraggableHandle'.
+com/openminis/app/ui/settings/SoulSettingsScreen.kt:533:29 None of the following candidates is applicable:
+com/openminis/app/ui/settings/StorageUsageViewModel.kt:406:17 'create' overrides nothing. Potential signatures for overriding:
+com/openminis/app/ui/settings/SubAgentsScreen.kt:590:41 None of the following candidates is applicable:
+com/openminis/app/ui/settings/UsageStatsScreen.kt:325:57 Unresolved reference 'DateFormat'.
+com/openminis/app/ui/util/UrlLinkifier.kt:43:32 Unresolved reference 'Patterns'.
+com/openminis/app/util/EncryptedPrefsFactory.kt:114:25 Function invocation 'all()' expected.
+com/openminis/app/util/EncryptedPrefsFactory.kt:125:49 Argument type mismatch: actual type is 'Set<String>', but 'MutableSet<String>?' was expected.
+com/openminis/app/util/EncryptedPrefsFactory.kt:183:48 Unresolved reference 'applicationInfo'.
+com/openminis/app/util/EncryptedPrefsFactory.kt:184:53 Unresolved reference 'exists'.
+com/openminis/app/util/EncryptedPrefsFactory.kt:188:27 Function invocation 'all()' expected.
+com/openminis/app/util/EncryptedPrefsFactory.kt:194:57 Unresolved reference 'println'.
+com/openminis/app/util/EncryptedPrefsFactory.kt:195:22 Unresolved reference 'println'.
