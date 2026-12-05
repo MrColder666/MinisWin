@@ -132,3 +132,24 @@ com/openminis/app/data/repository/ModelReconciler.kt
 com/openminis/app/logging/LogcatTailer.kt
 com/openminis/app/agent/SoulIcon.kt
 com/openminis/app/backup/BackupBlobStore.kt
+
+# ── network + config ──
+com/openminis/app/network/NetworkAlertCenter.kt
+com/openminis/app/network/NetworkHttp.kt
+com/openminis/app/network/NetworkRuntime.kt
+com/openminis/app/network/NetworkShellEnvironment.kt
+com/openminis/app/network/NetworkStatusMonitor.kt
+com/openminis/app/network/NetworkUrlRequest.kt
+com/openminis/app/network/TailscaleLoginFlow.kt
+com/openminis/app/network/NetworkSettings.kt
+com/openminis/app/network/TailscaleNode.kt
+com/openminis/app/network/NetworkHub.kt
+com/openminis/app/network/NetworkMonitor.kt
+com/openminis/app/network/NetworkDiagnostics.kt
+com/openminis/app/config/collections/EnvVarsCollection.kt
+com/openminis/app/config/collections/GroupsCollection.kt
+com/openminis/app/config/collections/ModelsCollection.kt
+com/openminis/app/config/collections/ProvidersCollection.kt
+com/openminis/app/config/collections/ProxiesCollection.kt
+com/openminis/app/config/collections/SubAgentsCollection.kt
+com/openminis/app/config/collections/ThinkingRulesCollection.kt
