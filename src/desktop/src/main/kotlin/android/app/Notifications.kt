@@ -133,7 +133,8 @@ class Notification {
 
 /** `android.app.NotificationChannel` — persisted in the manager's map only. */
 class NotificationChannel(
-    private val id: String,
+    /** Public in the framework (read via getId()); read as `channel.id` here. */
+    val id: String,
     private val name: CharSequence,
     private val importance: Int,
 ) {
@@ -199,7 +200,7 @@ open class NotificationManager {
     open fun cancelAll() { posted.clear() }
 
     open fun createNotificationChannel(channel: NotificationChannel) {
-        channels[channel.getId()] = channel
+        channels[channel.id] = channel
     }
 
     open fun createNotificationChannels(channels: List<NotificationChannel>) {
