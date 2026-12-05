@@ -98,6 +98,78 @@ class BrowserTabPool(private val context: Context) {
         this.sessionId = sessionId
     }
 
+    // -- UI-facing surface (desktop stand-in) ---------------------------------
+    //
+    // Upstream keeps these on the WebView-backed pool: the Compose browser
+    // sheet lists downloads, badges the toolbar and drives the page from the
+    // toolbar. The desktop browser is headless, so a download is recorded as
+    // soon as it is handed to the agent and the page controls ask the engine.
+
+    private val _downloads = MutableStateFlow<List<DownloadEntry>>(emptyList())
+
+    /** Newest-last download list shown by [BrowserDownloadsSheet]. */
+    val downloads: StateFlow<List<DownloadEntry>> = _downloads.asStateFlow()
+
+    private val _activeDownload = MutableStateFlow<DownloadUiState?>(null)
+
+    /** Non-null while a download is in flight. */
+    val activeDownload: StateFlow<DownloadUiState?> = _activeDownload.asStateFlow()
+
+    /** Badge count: in-flight plus unseen entries, hidden at zero. */
+    fun downloadBadgeCount(entries: List<DownloadEntry>): Int = entries.count { !it.seen } + if (_activeDownload.value != null) 1 else 0
+
+    fun noteDownload(fileName: String) {
+        _downloads.value = _downloads.value + DownloadEntry(fileName = fileName, progress = 1f, done = true)
+    }
+
+    fun noteDownloadStart(fileName: String) {
+        _activeDownload.value = DownloadUiState(filename = fileName, progress = 0f)
+    }
+
+    fun noteDownloadDone() {
+        _activeDownload.value?.let { dl -> noteDownload(dl.filename) }
+        _activeDownload.value = null
+    }
+
+    fun clearDownloads() {
+        _downloads.value = emptyList()
+        _activeDownload.value = null
+    }
+
+    /** The "+" button on the tab strip. */
+    suspend fun newTabFromUI(): Tab? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { ensureTabForUI() }
+
+    /** The tab-strip close button. */
+    suspend fun closeTabFromUI(tabId: Int) = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { closeTab(tabId) }
+
+    /** Hand every agent-held tab back to the user (takeover button). */
+    fun releaseAllTabsToUser() {
+        _tabs.value = _tabs.value.map { it.copy(inUse = false, owner = null) }
+    }
+
+    /** Tab ids, for the UI's selected-tab lookup. */
+    fun tabForUI(): Tab? = _tabs.value.firstOrNull { it.id == _selectedTabId.value } ?: _tabs.value.lastOrNull()
+}
+
+/** One row in the browser downloads sheet. */
+data class DownloadEntry(
+    val fileName: String,
+    val progress: Float = 0f,
+    val done: Boolean = false,
+    var seen: Boolean = false,
+)
+
+/** Progress banner state while a download runs. */
+data class DownloadUiState(
+    val filename: String,
+    val progress: Float,
+)
+
+/** Desktop has no WebView; the sheet renders this handle's URL instead. */
+class BrowserWebViewHandle internal constructor(private val manager: BrowserUseManager) {
+    val url: String get() = manager.currentURL.value
+}
+
     // -- Tab lifecycle --------------------------------------------------------
 
     private fun newTab(owner: String?): Tab {

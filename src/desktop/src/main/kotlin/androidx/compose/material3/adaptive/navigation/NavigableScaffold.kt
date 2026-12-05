@@ -59,9 +59,11 @@ fun <T> rememberListDetailPaneScaffoldNavigator(
 ): ThreePaneScaffoldNavigator<T> {
     val directive = scaffoldDirective ?: calculatePaneScaffoldDirective(currentWindowAdaptiveInfo())
     return remember(directive, initialDestinationHistory) {
-        ThreePaneScaffoldNavigator(
-            initialHistory = initialDestinationHistory.ifEmpty {
-                listOf(ThreePaneScaffoldDestinationItem(ListDetailPaneScaffoldRole.List, null))
+        ThreePaneScaffoldNavigator<T>(
+            initialHistory = if (initialDestinationHistory.isEmpty()) {
+                listOf(ThreePaneScaffoldDestinationItem<T>(ListDetailPaneScaffoldRole.List, null))
+            } else {
+                initialDestinationHistory
             },
             scaffoldDirective = directive,
         )

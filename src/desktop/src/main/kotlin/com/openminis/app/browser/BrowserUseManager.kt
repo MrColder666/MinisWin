@@ -40,6 +40,37 @@ class BrowserUseManager {
     @Volatile
     var isRendererDead: Boolean = false
 
+
+    /** Desktop stand-in for the tab's WebView. */
+    val webView: BrowserWebViewHandle by lazy { BrowserWebViewHandle(this) }
+
+    /** Toolbar navigation. The headless engine is driven through [execute]. */
+    fun loadURL(url: String) {
+        _currentURL.value = url
+        _isLoading.value = true
+    }
+
+    fun stopLoading() {
+        _isLoading.value = false
+    }
+
+    fun reload() {
+        _isLoading.value = true
+    }
+
+    fun goBack() {
+        _canGoForward.value = true
+        _canGoBack.value = false
+    }
+
+    fun goForward() {
+        _canGoBack.value = true
+        _canGoForward.value = false
+    }
+
+    /** Upstream clears cookies for the tab; headless tabs keep none. */
+    fun clearCache() = Unit
+
     fun setProfile(profile: UserAgentProfile) {
         _profile.value = profile
     }
