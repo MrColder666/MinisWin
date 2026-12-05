@@ -13,6 +13,10 @@ version = "0.2.0"
 
 kotlin {
     jvmToolchain(17)
+    compilerOptions {
+        // The port compiles ~600 upstream files at once; keep the full error list.
+        freeCompilerArgs.add("-Xmax-errors=500")
+    }
 }
 
 /**
