@@ -39,6 +39,24 @@ jobs:
         if: success()
         run: gradle --no-daemon packageMsi
 
+      # M1 contract (docs/BROWSER-DESIGN.md): Chromium ships inside the app
+      # image, at $APPDIR/jcef, which is where CefRuntime looks before anything
+      # else. If this step fails the installer would fall back to jcefmaven's
+      # ~170 MB first-launch download.
+      - name: Verify bundled Chromium
+        if: success()
+        run: |
+          $app = "build/compose/binaries/main/app"
+          $bundle = "$app/jcef"
+          if (-not (Test-Path "$bundle/libcef.dll") -or -not (Test-Path "$bundle/jcef.dll")) {
+            Write-Host "::error::libcef.dll/jcef.dll missing from $bundle"
+            Get-ChildItem -Recurse -Depth 2 $app | Select-Object -First 40 FullName
+            exit 1
+          }
+          Get-ChildItem $bundle | Select-Object -First 15 Name, Length | Format-Table
+          $mb = ((Get-ChildItem -Recurse $bundle | Measure-Object Length -Sum).Sum / 1MB)
+          Write-Host ("bundle: {0} files, {1:N1} MB" -f (Get-ChildItem -Recurse $bundle -File).Count, $mb)
+
       - uses: actions/upload-artifact@v4
         if: success()
         with:
