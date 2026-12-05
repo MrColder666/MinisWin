@@ -1,0 +1,23 @@
+package android.os
+
+/** `android.os.Bundle` on the desktop: a string-keyed map. */
+class Bundle {
+    private val map = HashMap<String, Any?>()
+
+    fun putString(key: String, value: String?) = apply { map[key] = value }
+    fun putInt(key: String, value: Int) = apply { map[key] = value }
+    fun putLong(key: String, value: Long) = apply { map[key] = value }
+    fun putBoolean(key: String, value: Boolean) = apply { map[key] = value }
+    fun putStringArrayList(key: String, value: ArrayList<String>?) = apply { map[key] = value }
+    fun putParcelable(key: String, value: Any?) = apply { map[key] = value }
+    fun putAll(other: Map<String, Any?>) = apply { map.putAll(other) }
+
+    fun getString(key: String): String? = map[key] as? String
+    fun getInt(key: String, defValue: Int = 0): Int = (map[key] as? Number)?.toInt() ?: defValue
+    fun getLong(key: String, defValue: Long = 0L): Long = (map[key] as? Number)?.toLong() ?: defValue
+    fun getBoolean(key: String, defValue: Boolean = false): Boolean = map[key] as? Boolean ?: defValue
+    fun containsKey(key: String): Boolean = map.containsKey(key)
+    fun isEmpty(): Boolean = map.isEmpty()
+    fun all(): Map<String, Any?> = map
+    fun size(): Int = map.size
+}
