@@ -10,7 +10,6 @@ import com.openminis.app.data.repository.MemoryRepository
 import com.openminis.app.data.repository.ProviderRepository
 import com.openminis.app.data.repository.SkillRepository
 import com.openminis.app.sandbox.PRootKernel
-import com.openminis.desktop.data.MinisDb
 import java.io.File
 
 /**
@@ -52,8 +51,8 @@ object MinisApp : Context() {
     /** The one Application-like context: this object plays that role. */
     override val applicationContext: Context get() = this
 
-    private val chats by lazy { MinisDb.openChats() }
-    private val providers by lazy { MinisDb.openProviders() }
+    private val chats by lazy { com.openminis.app.data.db.AppDatabase.getInstance(this) }
+    private val providers by lazy { com.openminis.app.data.db.ProviderDatabase.getInstance(this) }
 
     val chatRepository: ChatRepository by lazy { ChatRepository(chats.chatDao()) }
 
