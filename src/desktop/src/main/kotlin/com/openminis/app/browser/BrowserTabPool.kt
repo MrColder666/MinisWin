@@ -1,0 +1,273 @@
+package com.openminis.app.browser
+
+import android.content.Context
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import java.io.File
+import java.util.Date
+
+/**
+ * Desktop replacement for upstream `browser/BrowserTabPool` (1966 lines of
+ * WebView plumbing: tab lifecycle, downloads, cookie store, idle eviction,
+ * per-tab locks, persisted tab state).
+ *
+ * What survives is the API surface the compiled UI and the agent loop call —
+ * [tabs], [selectedTabId], [activeManager], [Tab], [execute], [ensureTabForUI],
+ * [selectOrCreateTabForURL], [releaseTabs], [setSession], [onDownloadEvent] and
+ * the quota constants — with the tab bookkeeping implemented for real (owner
+ * quotas, selection, close/release are all enforced here) and page rendering
+ * delegated to [BrowserUseManager.engine]. Downloads, cookie persistence and
+ * WebView state files are Android plumbing and are not reproduced.
+ */
+class BrowserTabPool(private val context: Context) {
+
+    companion object {
+        /** Tabs one agent (or one chat) may hold at once. */
+        const val AGENT_TAB_QUOTA = 2
+
+        /** Hard cap on tabs when agents are active. */
+        const val MAX_TABS_WITH_AGENTS = 6
+
+        const val DEFAULT_IDLE_TIMEOUT_MINUTES = 15
+        const val PREF_IDLE_TIMEOUT_MINUTES = "idle_timeout_minutes"
+        const val MIN_IDLE_TIMEOUT_MINUTES = 1
+        const val MAX_IDLE_TIMEOUT_MINUTES = 240
+        const val PREF_GLOBAL_VIEWPORT_WIDTH = "browser_custom_viewport_width"
+        const val PREF_GLOBAL_VIEWPORT_HEIGHT = "browser_custom_viewport_height"
+
+        /** Middle-truncate a long URL/title for tab chips. */
+        fun middleTruncated(name: String, head: Int = 22, tail: Int = 10): String {
+            if (name.length <= head + tail + 1) return name
+            return name.substring(0, head) + "…" + name.substring(name.length - tail)
+        }
+
+        /**
+         * Delete the persisted tab state of [sessionId]. Upstream writes
+         * `filesDir/browser_tabs/<sid>.json`; the desktop keeps no such file, so
+         * this removes it if an earlier build left one behind and is otherwise a
+         * no-op — the desktop pool is per-view-model and in memory.
+         */
+        fun deletePersistedData(context: Context, sessionId: String) {
+            runCatching {
+                File(File(context.filesDir, "browser_tabs"), "$sessionId.json").delete()
+            }
+        }
+    }
+
+    data class Tab(
+        val id: Int,
+        val manager: BrowserUseManager,
+        var inUse: Boolean = false,
+        var lastActivityDate: Date = Date(),
+        /** Owner that opened the tab (a chat or an agent id), null for the UI. */
+        var owner: String? = null,
+    )
+
+    private val _tabs = MutableStateFlow<List<Tab>>(emptyList())
+    val tabs: StateFlow<List<Tab>> = _tabs.asStateFlow()
+
+    private val _selectedTabId = MutableStateFlow(0)
+    val selectedTabId: StateFlow<Int> = _selectedTabId.asStateFlow()
+
+    private val _userAgentProfile = MutableStateFlow(UserAgentProfile.DESKTOP_CHROME)
+    val currentUserAgentProfile: StateFlow<UserAgentProfile> = _userAgentProfile.asStateFlow()
+
+    private val lock = Mutex()
+    private var nextId = 0
+    private var sessionId: String? = null
+    private val lastTabByOwner = mutableMapOf<String, Int>()
+
+    /** Upstream surfaces download start/finish as notices in the chat. */
+    var onDownloadEvent: ((String) -> Unit)? = null
+
+    val isAgentBusy: Boolean get() = _tabs.value.any { it.inUse }
+
+    /** The manager of the selected tab, or of the last tab when none matches. */
+    val activeManager: BrowserUseManager?
+        get() {
+            val all = _tabs.value
+            if (all.isEmpty()) return null
+            return (all.firstOrNull { it.id == _selectedTabId.value } ?: all.last()).manager
+        }
+
+    /** Which chat's files downloads land in. Kept for parity with upstream. */
+    fun setSession(sessionId: String) {
+        this.sessionId = sessionId
+    }
+
+    // -- Tab lifecycle --------------------------------------------------------
+
+    private fun newTab(owner: String?): Tab {
+        val id = nextId++
+        val tab = Tab(id = id, manager = BrowserUseManager().also { it.setProfile(_userAgentProfile.value) }, owner = owner)
+        _tabs.value = _tabs.value + tab
+        if (owner != null) lastTabByOwner[owner] = id
+        return tab
+    }
+
+    /** Ids of [owner]'s tabs, in creation order. */
+    private fun tabIdsOwnedBy(owner: String): List<Int> =
+        _tabs.value.filter { it.owner == owner }.map { it.id }
+
+    fun closeTab(id: Int) {
+        _tabs.value = _tabs.value.filterNot { it.id == id }
+        lastTabByOwner.entries.removeAll { it.value == id }
+        if (_selectedTabId.value == id) {
+            _selectedTabId.value = _tabs.value.lastOrNull()?.id ?: 0
+        }
+    }
+
+    fun selectTab(id: Int) {
+        if (_tabs.value.any { it.id == id }) _selectedTabId.value = id
+    }
+
+    /** Open (or focus) a tab for the UI — the sheet / overflow menu path. */
+    fun ensureTabForUI(): Tab = synchronized(this) {
+        val first = _tabs.value.firstOrNull()
+        if (first != null) {
+            if (_tabs.value.none { it.id == _selectedTabId.value }) _selectedTabId.value = first.id
+            return first
+        }
+        newTab(owner = null).also { _selectedTabId.value = it.id }
+    }
+
+    /**
+     * Focus the tab already showing [url], else reuse the caller's last tab,
+     * else open one. Mirrors upstream's UI path (never fans out per agent rules).
+     */
+    fun selectOrCreateTabForURL(url: String): Tab? {
+        if (url.isBlank()) return _tabs.value.firstOrNull()
+        val current = _tabs.value
+        val match = current.firstOrNull { it.manager.currentURL.value == url }
+        if (match != null) {
+            _selectedTabId.value = match.id
+            return match
+        }
+        val reusable = current.lastOrNull()
+        if (reusable != null) {
+            _selectedTabId.value = reusable.id
+            reusable.manager.publishUrl(url)
+            return reusable
+        }
+        val tab = newTab(owner = null)
+        tab.manager.publishUrl(url)
+        _selectedTabId.value = tab.id
+        return tab
+    }
+
+    /** Release every tab [owner] opened (a sub agent finishing, a chat closing). */
+    suspend fun releaseTabs(owner: String) {
+        val mine = tabIdsOwnedBy(owner)
+        for (id in mine) closeTab(id)
+        lastTabByOwner.remove(owner)
+        if (mine.isNotEmpty()) {
+            com.openminis.app.logging.AppLogger.info("BrowserTabPool", "[agent] released ${mine.size} tab(s) of $owner")
+        }
+    }
+
+    /** Close every tab of this pool (chat removal). */
+    fun destroyAllTabs() {
+        _tabs.value = emptyList()
+        lastTabByOwner.clear()
+        _selectedTabId.value = 0
+    }
+
+    /** Clear the `inUse` marks but keep the tabs (upstream's older semantics). */
+    fun releaseAllTabs() {
+        _tabs.value = _tabs.value.map { it.copy(inUse = false) }
+    }
+
+    fun deletePersistedData() {
+        sessionId?.let { deletePersistedData(context, it) }
+    }
+
+    // -- Dispatch -------------------------------------------------------------
+
+    /**
+     * Run [input] for [owner] (null = the user's own UI).
+     *
+     * Tab bookkeeping is real: `new_tab` / `close_tab` / `list_tabs` are handled
+     * here, everything else runs on the resolved tab. A non-privileged owner is
+     * held to [AGENT_TAB_QUOTA]; exceeding it answers an explanatory error the
+     * model can act on, exactly like upstream.
+     */
+    suspend fun execute(input: BrowserActionInput, owner: String? = null): BrowserActionResult = lock.withLock {
+        when (input.action) {
+            BrowserAction.LIST_TABS -> {
+                val mine = if (owner == null) _tabs.value else _tabs.value.filter { it.owner == owner }
+                val lines = mine.joinToString("\n") { tab ->
+                    val sel = if (tab.id == _selectedTabId.value) " (selected)" else ""
+                    "[${tab.id}]${sel} ${tab.manager.pageTitle.value} — ${tab.manager.currentURL.value}"
+                }
+                return@withLock BrowserActionResult(
+                    text = lines.ifEmpty { "No tabs open." },
+                    tabId = mine.firstOrNull()?.id,
+                )
+            }
+
+            BrowserAction.NEW_TAB -> {
+                if (owner != null && tabIdsOwnedBy(owner).size >= AGENT_TAB_QUOTA) {
+                    return@withLock BrowserActionResult.error(
+                        "you already hold $AGENT_TAB_QUOTA tabs (the per-agent quota); " +
+                            "use action: navigate on one of your existing tabs instead of opening another",
+                    )
+                }
+                val tab = newTab(owner)
+                _selectedTabId.value = tab.id
+                tab.inUse = owner != null
+                val res = if (input.url.isNullOrBlank()) {
+                    BrowserActionResult(text = "Opened tab ${tab.id}.", tabId = tab.id)
+                } else {
+                    // Re-dispatch on the fresh tab, outside this tab-list branch.
+                    tab.manager.execute(input.copy(action = BrowserAction.NAVIGATE))
+                }
+                return@withLock res.copy(tabId = tab.id)
+            }
+
+            BrowserAction.CLOSE_TAB -> {
+                val target = input.tabId ?: _selectedTabId.value
+                if (_tabs.value.none { it.id == target }) {
+                    return@withLock BrowserActionResult.error("Tab not found: $target")
+                }
+                closeTab(target)
+                return@withLock BrowserActionResult(text = "Closed tab $target.")
+            }
+
+            else -> Unit
+        }
+
+        // Resolve the tab: explicit id, else the owner's last tab, else the
+        // selected one, else open a tab for this owner.
+        val tabsNow = _tabs.value
+        val owned = owner?.let { lastTabByOwner[it] }
+        val targetId = input.tabId
+            ?: owned?.takeIf { id -> tabsNow.any { it.id == id && (owner == null || it.owner == owner) } }
+            ?: _selectedTabId.value.takeIf { id -> tabsNow.any { it.id == id } }
+        val tab = tabsNow.firstOrNull { it.id == targetId }
+            ?: if (tabsNow.isEmpty() || owner != null) newTab(owner) else tabsNow.last()
+
+        if (owner != null) {
+            if (tab.owner != null && tab.owner != owner) {
+                return@withLock BrowserActionResult.error(
+                    "tab ${tab.id} belongs to another agent; use list_tabs to see your own tabs",
+                )
+            }
+            tab.owner = owner
+            lastTabByOwner[owner] = tab.id
+            tab.inUse = true
+        }
+        tab.lastActivityDate = Date()
+        if (_selectedTabId.value != tab.id && input.action.opensNewPage) _selectedTabId.value = tab.id
+
+        val result = tab.manager.execute(input)
+        result.copy(tabId = tab.id)
+    }
+
+    /** Tab a debug/host caller should read when it did not name one. */
+    fun resolveTab(tabId: Int?): Tab? = _tabs.value.firstOrNull { it.id == tabId }
+        ?: _tabs.value.firstOrNull { it.id == _selectedTabId.value }
+        ?: _tabs.value.firstOrNull()
+}
