@@ -184,10 +184,16 @@ open class Window {
         flagsValue = (flagsValue and mask.inv()) or (flags and mask)
     }
 
-    open fun getStatusBarColor(): Int = statusBarColorValue
-    open fun setStatusBarColor(color: Int) { statusBarColorValue = color }
-    open fun getNavigationBarColor(): Int = navigationBarColorValue
-    open fun setNavigationBarColor(color: Int) { navigationBarColorValue = color }
+    // Kotlin sees Android's Java getters/setters as `window.statusBarColor`; declaring
+    // them as properties keeps that spelling compiling (a Kotlin getStatusBarColor()
+    // function is NOT synthesised into a property).
+    open var statusBarColor: Int
+        get() = statusBarColorValue
+        set(value) { statusBarColorValue = value }
+    open var navigationBarColor: Int
+        get() = navigationBarColorValue
+        set(value) { navigationBarColorValue = value }
+    open var navigationBarDividerColor: Int = 0
     open fun setSoftInputMode(mode: Int) { softInputModeValue = mode }
     open fun getSoftInputMode(): Int = softInputModeValue
     open fun setBackgroundDrawable(drawable: android.graphics.drawable.Drawable?) {}
@@ -198,7 +204,6 @@ open class Window {
     open fun getDecorView(): View? = decorViewValue
     open fun peekDecorView(): View? = decorViewValue
     open fun setTitle(title: CharSequence?) {}
-    open fun setNavigationBarDividerColor(color: Int) {}
     open fun setStatusBarContrastEnforced(enforce: Boolean) {}
     open fun setNavigationBarContrastEnforced(enforce: Boolean) {}
 }

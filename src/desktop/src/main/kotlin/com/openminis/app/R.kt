@@ -5931,6 +5931,41 @@ object R {
         2131693582 to listOf("%1\$d provider", "%1\$d providers"),
     )
 
+    // Non-string resource ids. Drawables/mipmaps are only ever passed to
+    // painterResource, which the desktop shim turns into a transparent placeholder,
+    // so the ids only have to exist and be distinct.
+    object drawable {
+        const val ic_dialog_info = 553648128
+        const val ic_launcher_monochrome = 553648129
+        const val ic_lock_idle_alarm = 553648130
+        const val ic_lock_lock = 553648131
+        const val ic_menu_close_clear_cancel = 553648132
+        const val ic_notification_completed = 553648133
+        const val ic_notification_hourglass = 553648134
+        const val ic_notification_question = 553648135
+        const val ic_notification_scheduled = 553648136
+        const val ic_tool_build = 553648137
+        const val ic_tool_description = 553648138
+        const val ic_tool_edit_note = 553648139
+        const val ic_tool_globe = 553648140
+        const val ic_tool_groups = 553648141
+        const val ic_tool_image = 553648142
+        const val ic_tool_note_add = 553648143
+        const val ic_tool_psychology = 553648144
+        const val ic_tool_search = 553648145
+        const val ic_tool_terminal = 553648146
+        const val list_selector_background = 553648147
+        const val stat_sys_upload = 553648148
+        const val stat_sys_warning = 553648149
+    }
+    object mipmap {
+        const val ic_launcher = 570425344
+        const val ic_launcher_classic_dark = 570425345
+        const val ic_launcher_classic_light = 570425346
+    }
+    object raw {
+        const val zh_background_wordfreq = 603979776
+    }
     val arraysMap: Map<Int, List<String>> = mapOf(
     )
 }

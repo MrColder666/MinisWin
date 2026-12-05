@@ -483,39 +483,50 @@ open class Paint(flags: Int = 0) {
     private var strokeCapValue: Cap = Cap.BUTT
     private var strokeJoinValue: Join = Join.MITER
 
-    open fun getColor(): Int = colorValue
-    open fun setColor(color: Int) { colorValue = color }
+    // Kotlin call sites read these as properties (`paint.color = argb`), exactly as
+    // they do against Android's Java accessors — a Kotlin getColor()/setColor() pair
+    // is not synthesised into one.
+    open var color: Int
+        get() = colorValue
+        set(value) { colorValue = value }
 
-    open fun getAlpha(): Int = alphaValue
-    open fun setAlpha(alpha: Int) { alphaValue = alpha }
+    open var alpha: Int
+        get() = alphaValue
+        set(value) { alphaValue = value }
 
     open fun setARGB(a: Int, r: Int, g: Int, b: Int) { colorValue = Color.argb(a, r, g, b) }
 
-    open fun getStrokeWidth(): Float = strokeWidthValue
-    open fun setStrokeWidth(width: Float) { strokeWidthValue = width }
+    open var strokeWidth: Float
+        get() = strokeWidthValue
+        set(value) { strokeWidthValue = value }
 
-    open fun getTextSize(): Float = textSizeValue
-    open fun setTextSize(size: Float) { textSizeValue = size }
+    open var textSize: Float
+        get() = textSizeValue
+        set(value) { textSizeValue = value }
 
-    open fun getStyle(): Style = styleValue
-    open fun setStyle(style: Style) { styleValue = style }
+    open var style: Style
+        get() = styleValue
+        set(value) { styleValue = value }
 
-    open fun getTextAlign(): Align = alignValue
-    open fun setTextAlign(align: Align) { alignValue = align }
+    open var textAlign: Align
+        get() = alignValue
+        set(value) { alignValue = value }
 
-    open fun isAntiAlias(): Boolean = antiAlias
-    open fun setAntiAlias(antiAlias: Boolean) { this.antiAlias = antiAlias }
+    open var isAntiAlias: Boolean
+        get() = antiAlias
+        set(value) { antiAlias = value }
 
-    open fun getTypeface(): Typeface = typefaceValue
-    open fun setTypeface(typeface: Typeface?): Typeface? {
-        typefaceValue = typeface ?: Typeface.DEFAULT
-        return typefaceValue
-    }
+    open var typeface: Typeface
+        get() = typefaceValue
+        set(value) { typefaceValue = value }
 
-    open fun getStrokeCap(): Cap = strokeCapValue
-    open fun setStrokeCap(cap: Cap) { strokeCapValue = cap }
-    open fun getStrokeJoin(): Join = strokeJoinValue
-    open fun setStrokeJoin(join: Join) { strokeJoinValue = join }
+    open var strokeCap: Cap
+        get() = strokeCapValue
+        set(value) { strokeCapValue = value }
+
+    open var strokeJoin: Join
+        get() = strokeJoinValue
+        set(value) { strokeJoinValue = value }
     open fun setShadowLayer(radius: Float, dx: Float, dy: Float, shadowColor: Int) {}
     open fun setPathEffect(effect: Any?) {}
     open fun setShader(shader: Any?) {}
