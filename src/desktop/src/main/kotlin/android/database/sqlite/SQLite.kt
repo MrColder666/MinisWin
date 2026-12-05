@@ -312,7 +312,7 @@ abstract class SQLiteOpenHelper(
     }
 
     @Synchronized
-    override fun close() {
+    open fun close() {
         database?.close()
         database = null
     }
