@@ -22,9 +22,9 @@ kotlin {
 val upstreamRoot = rootProject.file("../android/app/src/main/java")
 val portListFile = file("port/upstream-files.txt")
 
-val upstreamFiles = providers.fileContents(portListFile).asText.map { text ->
-    text.lineSequence().map(String::trim).filter { it.isNotEmpty() && !it.startsWith("#") }.toList()
-}
+val upstreamFiles: List<String> = portListFile.readLines()
+    .map(String::trim)
+    .filter { it.isNotEmpty() && !it.startsWith("#") }
 
 val syncUpstream = tasks.register<Sync>("syncUpstream") {
     from(upstreamRoot) { include(upstreamFiles) }
