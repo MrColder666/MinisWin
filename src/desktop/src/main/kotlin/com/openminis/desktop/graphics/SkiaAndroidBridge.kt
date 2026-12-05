@@ -31,7 +31,7 @@ import org.jetbrains.skia.Paint as SkiaPaint
  * sigma, Android's radius is twice it).
  */
 fun SkiaCanvas.clipPath(path: Path) {
-    clipRRect(path.toSkiaRRect())
+    clipRRect(path.toSkiaRRect(), true)
 }
 
 fun SkiaCanvas.drawPath(path: Path, paint: Paint) {

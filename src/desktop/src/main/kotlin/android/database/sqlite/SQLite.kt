@@ -37,10 +37,6 @@ open class SQLiteDatabase internal constructor(private val path: String) : java.
     /** `SQLiteDatabase.isReadOnly` — ConfigAuditLog skips migrations on a read-only open. */
     open val isReadOnly: Boolean get() = false
 
-    open fun close() {}
-
-    open fun isOpen(): Boolean = true
-
     open fun execSQL(sql: String) {
         statements += sql
         android.util.Log.d(TAG, "execSQL (desktop no-op store): $sql")
@@ -156,7 +152,7 @@ open class SQLiteDatabase internal constructor(private val path: String) : java.
 
     open fun enableWriteAheadLogging(): Boolean = true
 
-    open fun close() { open = false }
+    override fun close() { open = false }
 
     /** What has been asked of the store — surfaced in diagnostics. */
     fun recordedStatements(): List<String> = statements.toList()
@@ -298,17 +294,17 @@ abstract class SQLiteOpenHelper(
 
     @Synchronized
     private fun openDatabase(db: SQLiteDatabase): SQLiteDatabase {
-        val existing = db.getVersion()
+        val existing = db.version
         onConfigure(db)
         if (existing == 0) {
-            db.setVersion(version)
+            db.version = version
             onCreate(db)
         } else if (existing < version) {
             onUpgrade(db, existing, version)
-            db.setVersion(version)
+            db.version = version
         } else if (existing > version) {
             onDowngrade(db, existing, version)
-            db.setVersion(version)
+            db.version = version
         }
         onOpen(db)
         database = db
@@ -316,7 +312,7 @@ abstract class SQLiteOpenHelper(
     }
 
     @Synchronized
-    open fun close() {
+    override fun close() {
         database?.close()
         database = null
     }
