@@ -21,8 +21,11 @@ fun stringResource(id: Int, vararg formatArgs: Any): String {
 }
 
 @Composable
-fun pluralStringResource(id: Int, count: Int, vararg formatArgs: Any): String =
-    stringResource(id, *(arrayOf<Any>(count) + formatArgs))
+fun pluralStringResource(id: Int, count: Int, vararg formatArgs: Any): String {
+    val raw = R.strings[id] ?: ""
+    val args: Array<Any?> = arrayOf(count, *formatArgs)
+    return runCatching { String.format(raw, *args) }.getOrDefault(raw)
+}
 
 @Composable
 fun stringArrayResource(id: Int): Array<String> = emptyArray()

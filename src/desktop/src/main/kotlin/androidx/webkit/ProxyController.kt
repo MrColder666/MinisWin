@@ -33,7 +33,7 @@ class ProxyConfig private constructor(val proxyRules: List<String>, val bypassRu
     }
 }
 
-class ProxyController private constructor() {
+class ProxyController() {
 
     fun setProxyOverride(
         proxyConfig: ProxyConfig,

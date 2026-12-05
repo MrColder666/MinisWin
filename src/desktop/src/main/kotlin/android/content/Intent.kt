@@ -30,7 +30,7 @@ class Intent(var action: String? = null, var data: android.net.Uri? = null) {
     fun removeExtra(name: String) { extras.remove(name) }
     fun setData(uri: android.net.Uri?) = apply { data = uri }
     fun addFlags(flags: Int) = apply { this.flags = this.flags or flags }
-    fun getExtras(): android.os.Bundle = android.os.Bundle().also { b -> extras.forEach { (k, v) -> b.put(k, v) } }
+    fun getExtras(): android.os.Bundle = android.os.Bundle().also { b -> extras.forEach { (k, v) -> b.putAny(k, v) } }
 
     fun putExtra(name: String, value: android.net.Uri?) = apply { extras[name] = value }
     fun putExtra(name: String, value: java.io.Serializable?) = apply { extras[name] = value }
@@ -69,11 +69,11 @@ class Intent(var action: String? = null, var data: android.net.Uri? = null) {
     fun setAction(action: String?) = apply { this.action = action }
     fun getData(): android.net.Uri? = data
     fun setPackage(packageName: String?) = apply { this.package = packageName }
-    fun getPackage(): String? = package
+    fun getPackage(): String? = `package`
     fun clone(): Intent = Intent(action, data).also { copy ->
         copy.type = type
         copy.flags = flags
-        copy.package = package
+        copy.`package` = `package`
         extras.forEach { (k, v) -> copy.extras[k] = v }
     }
 
@@ -127,7 +127,7 @@ class Intent(var action: String? = null, var data: android.net.Uri? = null) {
         @JvmStatic
         fun createChooser(target: Intent, title: CharSequence?): Intent =
             Intent(ACTION_CHOOSER, null).apply {
-                putExtra(EXTRA_INTENT, target)
+                putExtra(EXTRA_INTENT, target as Any?)
                 putExtra(EXTRA_TITLE, title?.toString())
             }
 

@@ -545,7 +545,7 @@ open class Paint(flags: Int = 0) {
     /** Real measurement: AWT font metrics for the resolved typeface and text size. */
     open fun measureText(text: String?, start: Int, end: Int): Float {
         val length = text?.length ?: return 0f
-        val slice = text.substring(start.coerceIn(0, length), end.coerceIn(0, length))
+        val slice = source.substring(start.coerceIn(0, length), end.coerceIn(0, length))
         val fm = awtFont().getStringBounds(slice, awtContext()).width
         return fm.toFloat()
     }
@@ -557,7 +557,8 @@ open class Paint(flags: Int = 0) {
         measureText(text?.toString(), start, end)
 
     open fun getTextBounds(text: String?, start: Int, end: Int, bounds: Rect) {
-        val length = text?.length ?: 0
+        val source = text ?: ""
+        val length = source.length
         if (length == 0) {
             bounds.set(0, 0, 0, 0)
             return
@@ -575,7 +576,7 @@ open class Paint(flags: Int = 0) {
     open fun getFontMetrics(): FloatArray = floatArrayOf(0f, 0f, 0f, 0f, 0f, 0f, 0f, 0f, textSizeValue)
 
     private fun awtFont(): java.awt.Font =
-        java.awt.Font(typefaceValue.familyName(), typefaceValue.awtStyle(), textSizeValue)
+        java.awt.Font(typefaceValue.familyName(), typefaceValue.awtStyle(), textSizeValue.toInt().coerceAtLeast(1))
 
     private fun awtContext(): java.awt.font.FontRenderContext =
         java.awt.font.FontRenderContext(null, antiAlias, true)

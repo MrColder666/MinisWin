@@ -77,7 +77,7 @@ class Notification {
         fun setPriority(priority: Int): Builder = apply { notification.priority = priority }
         fun setCategory(category: String?): Builder = apply { notification.category = category }
         fun setNumber(number: Int): Builder = apply { notification.number = number }
-        fun setWhen(when: Long): Builder = apply { notification.`when` = when }
+        fun setWhen(atMillis: Long): Builder = apply { notification.`when` = atMillis }
         fun setShowWhen(show: Boolean): Builder = this
         fun setColor(argb: Int): Builder = this
         fun setDefaults(defaults: Int): Builder = this

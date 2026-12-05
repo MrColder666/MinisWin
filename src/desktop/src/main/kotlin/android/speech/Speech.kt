@@ -106,9 +106,4 @@ fun interface RecognitionSupportCallback {
     fun onSupportResult(recognitionSupport: RecognitionSupport)
 }
 
-/** `RecognitionService` — nothing binds a recognition service on Windows. */
-abstract class RecognitionService {
-    abstract fun onStartListening(listener: Any?)
-    open fun onStopListening(listener: Any?) {}
-    open fun onCancel(listener: Any?) {}
-}
+

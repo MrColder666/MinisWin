@@ -139,7 +139,7 @@ open class Configuration {
 
     fun setLocale(locale: Locale?) {
         this.locale = locale ?: Locale.getDefault()
-        this.locales = android.os.LocaleList(java.util.LocaleList.getDefault())
+        this.locales = android.os.LocaleList(this.locale)
     }
 
     fun updateFrom(other: Configuration) = setTo(other)

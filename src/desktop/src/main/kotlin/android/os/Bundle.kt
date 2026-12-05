@@ -11,6 +11,7 @@ class Bundle {
     fun putStringArrayList(key: String, value: ArrayList<String>?) = apply { map[key] = value }
     fun putParcelable(key: String, value: Any?) = apply { map[key] = value }
     fun putAll(other: Map<String, Any?>) = apply { map.putAll(other) }
+    fun putAny(key: String, value: Any?) = apply { map[key] = value }
 
     fun getString(key: String): String? = map[key] as? String
     fun getInt(key: String, defValue: Int = 0): Int = (map[key] as? Number)?.toInt() ?: defValue

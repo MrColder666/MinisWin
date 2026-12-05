@@ -42,7 +42,7 @@ open class LocalSocket : java.io.Closeable {
         throw java.io.IOException("LocalSocket is not available on the desktop port")
 
     open fun isConnected(): Boolean = false
-    open fun close() {}
+    override fun close() {}
     open fun shutdownInput() {}
     open fun shutdownOutput() {}
     open fun setSoTimeout(timeout: Int) {}
@@ -56,7 +56,7 @@ open class LocalServerSocket(name: String) : java.io.Closeable {
 
     open fun getLocalSocketAddress(): LocalSocketAddress? = null
     open fun getFileDescriptor(): java.io.FileDescriptor? = null
-    open fun close() {}
+    override fun close() {}
 }
 
 /** `LocalSocketAddress`. */

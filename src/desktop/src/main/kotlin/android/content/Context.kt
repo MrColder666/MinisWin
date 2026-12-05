@@ -17,9 +17,7 @@ open class Context {
     open val packageManager: android.content.pm.PackageManager = android.content.pm.PackageManager()
     open val contentResolver: ContentResolver = ContentResolver()
 
-    @get:JvmName("jvmFilesDir")
     open val filesDir: File = root().resolve("files").toFile()
-    @get:JvmName("jvmCacheDir")
     open val cacheDir: File = root().resolve("cache").toFile()
     open val noBackupFilesDir: File = root().resolve("no_backup").toFile()
     open val externalCacheDir: File? = root().resolve("external_cache").toFile()
@@ -36,8 +34,6 @@ open class Context {
 
     open fun getDatabasePath(name: String): File = root().resolve("db/$name").toFile().also { it.parentFile?.mkdirs() }
     open fun getDir(name: String, mode: Int): File = root().resolve("app_$name").toFile().also { it.mkdirs() }
-    open fun getFilesDir(): File = filesDir
-    open fun getCacheDir(): File = cacheDir
 
     open fun deleteDatabase(name: String): Boolean = getDatabasePath(name).delete()
     open fun deleteFile(name: String): Boolean = filesDir.resolve(name).delete()
@@ -85,16 +81,12 @@ open class Context {
 
     open fun getExternalCacheDirs(): Array<File> = listOfNotNull(externalCacheDir).toTypedArray()
 
-    @get:JvmName("jvmResources")
     open val resources: android.content.res.Resources get() = ResourcesHolder.of(this)
 
-    @get:JvmName("jvmAssets")
     open val assets: android.content.res.AssetManager get() = AssetHolder.of(this)
 
-    @get:JvmName("jvmTheme")
-    open val theme: android.content.res.Resources.Theme get() = Resources.Theme()
+    open val theme: android.content.res.Resources.Theme get() = android.content.res.Resources.Theme()
 
-    open fun getTheme(): android.content.res.Resources.Theme = theme
 
     open fun sendBroadcast(intent: Intent) {
         BroadcastRegistry.deliver(this, intent)

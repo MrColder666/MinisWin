@@ -286,7 +286,7 @@ open class ViewGroup(context: Context) : View(context), View.ViewParent {
     open fun getChildAt(index: Int): View? = children.getOrNull(index)
 
     open fun addView(child: View) {
-        addView(child, -1, child.getLayoutParams())
+        addView(child, -1, child.layoutParams)
     }
 
     open fun addView(child: View, params: LayoutParams?) {
@@ -294,7 +294,7 @@ open class ViewGroup(context: Context) : View(context), View.ViewParent {
     }
 
     open fun addView(child: View, index: Int) {
-        addView(child, index, child.getLayoutParams())
+        addView(child, index, child.layoutParams)
     }
 
     open fun addView(child: View, width: Int, height: Int) {
@@ -302,7 +302,7 @@ open class ViewGroup(context: Context) : View(context), View.ViewParent {
     }
 
     open fun addView(child: View, index: Int, params: LayoutParams?) {
-        child.setLayoutParams(params ?: LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT))
+        child.layoutParams = params ?: LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.WRAP_CONTENT)
         if (index < 0 || index >= children.size) children += child else children.add(index, child)
         child.attachToParent(this)
     }
@@ -354,7 +354,7 @@ open class ViewGroup(context: Context) : View(context), View.ViewParent {
 
     open fun setOnHierarchyChangeListener(listener: OnHierarchyChangeListener?) {}
 
-    fun interface OnHierarchyChangeListener {
+    interface OnHierarchyChangeListener {
         fun onChildViewAdded(parent: View?, child: View?)
         fun onChildViewRemoved(parent: View?, child: View?)
     }

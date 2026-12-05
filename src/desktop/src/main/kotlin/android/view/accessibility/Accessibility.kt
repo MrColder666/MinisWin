@@ -89,10 +89,8 @@ open class AccessibilityManager {
     }
 
     open var isEnabled: Boolean = false
-        private set
 
     open var isTouchExplorationEnabled: Boolean = false
-        private set
 
     open fun isEnabled(): Boolean = isEnabled
     open fun isTouchExplorationEnabled(): Boolean = isTouchExplorationEnabled

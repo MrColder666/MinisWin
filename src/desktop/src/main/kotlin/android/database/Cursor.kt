@@ -33,7 +33,7 @@ interface Cursor : Closeable {
     fun getColumnIndexOrThrow(columnName: String): Int
     fun getColumnName(columnIndex: Int): String
 
-    fun getString(columnIndex: Int): String?
+    fun getString(columnIndex: Int): String
     fun getInt(columnIndex: Int): Int
     fun getLong(columnIndex: Int): Long
     fun getFloat(columnIndex: Int): Float
@@ -43,7 +43,7 @@ interface Cursor : Closeable {
     fun isNull(columnIndex: Int): Boolean
     fun getType(columnIndex: Int): Int
 
-    fun getStringOrNull(columnIndex: Int): String? = getString(columnIndex)
+    fun getStringOrNull(columnIndex: Int): String? = getString(columnIndex).takeIf { !isNull(columnIndex) }
 
     override fun close()
 
@@ -104,7 +104,7 @@ abstract class AbstractCursor : Cursor {
     private fun raw(columnIndex: Int): Any? =
         if (position in 0 until rowCount) value(position, columnIndex) else null
 
-    override fun getString(columnIndex: Int): String? = raw(columnIndex)?.toString()
+    override fun getString(columnIndex: Int): String = raw(columnIndex)?.toString() ?: ""
     override fun getInt(columnIndex: Int): Int = (raw(columnIndex) as? Number)?.toInt() ?: 0
     override fun getLong(columnIndex: Int): Long = (raw(columnIndex) as? Number)?.toLong() ?: 0L
     override fun getFloat(columnIndex: Int): Float = (raw(columnIndex) as? Number)?.toFloat() ?: 0f

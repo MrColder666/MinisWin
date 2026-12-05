@@ -12,7 +12,7 @@ open class ValueAnimator {
         fun onAnimationUpdate(animation: ValueAnimator)
     }
 
-    fun interface AnimatorListener {
+    interface AnimatorListener {
         fun onAnimationStart(animation: Any?) {}
         fun onAnimationEnd(animation: Any?) {}
         fun onAnimationCancel(animation: Any?) {}

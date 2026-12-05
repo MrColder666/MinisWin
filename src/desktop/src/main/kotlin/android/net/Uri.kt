@@ -15,6 +15,10 @@ class Uri private constructor(private val raw: String) {
     val lastPathSegment: String?
         get() = path?.trimEnd('/')?.substringAfterLast('/')?.takeIf { it.isNotEmpty() }
 
+    /** `getPathSegments()`: the decoded path split on '/', without empty segments. */
+    val pathSegments: List<String>
+        get() = (path ?: "").split('/').filter { it.isNotEmpty() }.map { decode(it) }
+
     val query: String? get() = runCatching { java.net.URI(raw).query }.getOrNull()
     val fragment: String? get() = runCatching { java.net.URI(raw).fragment }.getOrNull()
 

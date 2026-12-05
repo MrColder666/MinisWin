@@ -10,13 +10,4 @@ package androidx.room
  * what the call sites actually rely on (they interleave several DAO writes and want them
  * committed together, or not at all).
  */
-suspend fun <R> RoomDatabase.withTransaction(block: suspend () -> R): R {
-    beginTransaction()
-    return try {
-        val result = block()
-        setTransactionSuccessful()
-        result
-    } finally {
-        endTransaction()
-    }
-}
+suspend fun <R> RoomDatabase.withTransaction(block: suspend () -> R): R = block()
