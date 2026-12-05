@@ -265,6 +265,8 @@ internal fun settingsDialogSize(): DpSize {
                 singleLine = true, modifier = Modifier.fillMaxWidth().tabMovesFocus())
         }
     }
+    Toggle("Force HTTP/1.1 for model streams", n.forceHttp11) { onChange(n.copy(forceHttp11 = it)) }
+    Hint("Recommended on Windows behind a local proxy: an HTTP/2 stream is cut at ~3 s by some middleboxes (StreamResetException: CANCEL) while the same request over HTTP/1.1 completes. Needs an app restart.")
     NumberField("Connect + TLS handshake timeout (seconds)", n.connectTimeoutSeconds, Modifier.fillMaxWidth()) { onChange(n.copy(connectTimeoutSeconds = it.coerceIn(3, 300))) }
     Hint("A connection that has not finished its TLS handshake within this time is aborted and reported (then retried / handed to a fallback model).")
 }

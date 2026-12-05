@@ -10,7 +10,7 @@ plugins {
 }
 
 group = "com.openminis"
-version = "1.14.0"
+version = "1.14.1"
 
 kotlin {
     jvmToolchain(17)
@@ -68,7 +68,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "OpenMinis"
-            packageVersion = "1.14.0"
+            packageVersion = "1.14.1"
             description = "OpenMinis AI agent (desktop)"
             vendor = "OpenMinis contributors"
             copyright = "GPL-3.0 — OpenMinis contributors"

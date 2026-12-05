@@ -51,6 +51,19 @@ data class NetworkSettings(
     val bypass: String = "localhost;127.*;::1;<local>",
     /** TCP connect + proxy tunnel + TLS handshake must finish within this many seconds. */
     val connectTimeoutSeconds: Int = 20,
+    /**
+     * Force HTTP/1.1 on every provider client.
+     *
+     * On Windows behind a local proxy (Clash / v2ray / a corporate MITM box) an
+     * SSE turn dies with `StreamResetException: stream was reset: CANCEL` at a
+     * fixed ~3 s: the h2 connection is accepted, the response headers arrive,
+     * and then the middlebox kills the stream before a single event is read.
+     * The identical request over HTTP/1.1 streams to completion (measured with
+     * curl: 58 events, 15 KB, 10.1 s). Server-sent events gain nothing from
+     * multiplexing — one long-lived response per turn — so HTTP/1.1 is the safe
+     * default. Turn it off to benchmark h2 against a direct connection.
+     */
+    val forceHttp11: Boolean = true,
 )
 
 object DesktopHttp {
@@ -73,11 +86,16 @@ object DesktopHttp {
     /** Apply proxy + watchdog to a client a provider (or any desktop component) built. */
     fun harden(client: OkHttpClient): OkHttpClient {
         val upstream = client.eventListenerFactory
-        return client.newBuilder()
+        val builder = client.newBuilder()
             .proxySelector(selector)
             .proxyAuthenticator(proxyAuth)
             .eventListenerFactory { call -> WatchdogListener(upstream.create(call)) }
-            .build()
+        // Applied here rather than in each provider: every client (Anthropic,
+        // OpenAI, Gemini, MCP HTTP, skill import) passes through harden(), so
+        // one switch covers them all. Changing it needs an app restart because
+        // providers build their clients once.
+        if (settings.forceHttp11) builder.protocols(listOf(Protocol.HTTP_1_1))
+        return builder.build()
     }
 
     fun newClient(readTimeoutSeconds: Long = 60): OkHttpClient = harden(
