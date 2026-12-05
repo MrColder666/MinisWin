@@ -18,7 +18,12 @@ import org.cef.browser.CefRequestContext
 import org.cef.handler.CefDisplayHandlerAdapter
 import org.cef.handler.CefLifeSpanHandlerAdapter
 import org.cef.handler.CefLoadHandler
+import org.cef.callback.CefBeforeDownloadCallback
+import org.cef.callback.CefDownloadItem
+import org.cef.callback.CefDownloadItemCallback
+import org.cef.handler.CefDownloadHandlerAdapter
 import org.cef.handler.CefLoadHandlerAdapter
+import org.cef.handler.CefRequestHandlerAdapter
 import java.awt.Desktop
 import java.net.URI
 import java.nio.file.Files
@@ -78,8 +83,43 @@ object CefRuntime {
         fun onTitleChanged(title: String) {}
         fun onLoadingStateChanged(isLoading: Boolean, canGoBack: Boolean, canGoForward: Boolean) {}
 
+        /**
+         * A main-frame load finished (or failed). [httpStatusCode] is the HTTP
+         * status on success and the CEF error code when the load failed, which
+         * is what makes `navigate` able to say "settled" instead of "maybe".
+         */
+        fun onLoadFinished(url: String, httpStatusCode: Int) {}
+
         /** The browser is gone; the owner may dispose the client it came from. */
         fun onBrowserClosed() {}
+
+        /**
+         * Chromium's render process for this browser died (crash, OOM, killed by
+         * a security tool). The tab owner recreates the browser on next use;
+         * `BrowserUseManager.isRendererDead` is set by the session.
+         */
+        fun onRenderProcessTerminated(status: String, exitCode: Int, url: String) {}
+
+        /**
+         * A download started. Return the file it should be written to, or null
+         * to let Chromium pick a name in the default directory.
+         */
+        fun onDownloadBeforeDownload(
+            suggestedName: String,
+            url: String,
+            mimeType: String,
+            totalBytes: Long,
+        ): java.io.File? = null
+
+        /** A download progressed / finished / was cancelled. */
+        fun onDownloadProgress(
+            fileName: String,
+            percent: Int,
+            path: String,
+            isComplete: Boolean,
+            isCanceled: Boolean,
+        ) {
+        }
     }
 
     private val _phase = MutableStateFlow<Phase>(Phase.Idle)
@@ -356,7 +396,10 @@ object CefRuntime {
             }
 
             override fun onLoadEnd(browser: CefBrowser?, frame: CefFrame?, httpStatusCode: Int) {
-                if (frame?.isMain == true) browser?.url?.let(events::onAddressChanged)
+                if (frame?.isMain != true) return
+                val url = browser?.url ?: ""
+                if (url.isNotEmpty()) events.onAddressChanged(url)
+                events.onLoadFinished(url, httpStatusCode)
             }
 
             override fun onLoadError(
@@ -367,6 +410,13 @@ object CefRuntime {
                 failedUrl: String?,
             ) {
                 AppLogger.warning(TAG, "jcef: load error $errorCode ($errorText) for $failedUrl")
+                // A failed main-frame load still ends the navigation: without
+                // this, a DNS failure would leave `navigate` waiting for its
+                // full timeout.
+                if (frame?.isMain == true) {
+                    val code = runCatching { errorCode?.code ?: -1 }.getOrDefault(-1)
+                    events.onLoadFinished(browser?.url ?: failedUrl ?: "", code)
+                }
             }
         })
         client.addDisplayHandler(object : CefDisplayHandlerAdapter() {
@@ -378,6 +428,66 @@ object CefRuntime {
                 if (title != null) events.onTitleChanged(title)
             }
         })
+        // Downloads: %LOCALAPPDATA%\Minis\downloads, progress to the tab pool.
+        client.addDownloadHandler(object : org.cef.handler.CefDownloadHandlerAdapter() {
+            override fun onBeforeDownload(
+                browser: CefBrowser?,
+                downloadItem: CefDownloadItem?,
+                suggestedName: String?,
+                callback: CefBeforeDownloadCallback?,
+            ): Boolean {
+                val item = downloadItem
+                val name = suggestedName?.takeIf { it.isNotBlank() }
+                    ?: item?.getSuggestedFileName()?.takeIf { it.isNotBlank() }
+                    ?: "download"
+                val target = events.onDownloadBeforeDownload(
+                    name,
+                    item?.getURL() ?: "",
+                    item?.getMimeType() ?: "",
+                    item?.getTotalBytes() ?: -1L,
+                )
+                // showDialog = false: the app never opens a native save dialog.
+                callback?.Continue(target?.absolutePath ?: name, false)
+                return true
+            }
+
+            override fun onDownloadUpdated(
+                browser: CefBrowser?,
+                downloadItem: CefDownloadItem?,
+                callback: CefDownloadItemCallback?,
+            ) {
+                val item = downloadItem ?: return
+                events.onDownloadProgress(
+                    item.getSuggestedFileName()?.ifBlank { "download" } ?: "download",
+                    item.getPercentComplete(),
+                    item.getFullPath() ?: "",
+                    item.isComplete,
+                    item.isCanceled,
+                )
+            }
+        })
+
+        // A dead renderer must reach the tab owner instead of leaving a blank
+        // browser that silently answers nothing.
+        client.addRequestHandler(object : org.cef.handler.CefRequestHandlerAdapter() {
+            override fun onRenderProcessTerminated(
+                browser: CefBrowser?,
+                status: org.cef.handler.CefRequestHandler.TerminationStatus?,
+                errorCode: Int,
+                errorDescription: String?,
+            ) {
+                AppLogger.error(
+                    TAG,
+                    "jcef: render process terminated: $status ($errorCode) $errorDescription",
+                )
+                events.onRenderProcessTerminated(
+                    status?.name ?: "UNKNOWN",
+                    errorCode,
+                    runCatching { browser?.url }.getOrNull() ?: "",
+                )
+            }
+        })
+
         client.addLifeSpanHandler(object : CefLifeSpanHandlerAdapter() {
             // One window: a target=_blank link loads in the tab it was clicked
             // in instead of opening a second, unmanaged Chromium window.

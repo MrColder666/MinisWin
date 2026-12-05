@@ -10,6 +10,7 @@ import com.openminis.app.MinisApp
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.ui.navigation.AppNavigation
 import com.openminis.app.ui.theme.MinisTheme
+import com.openminis.desktop.web.CefBrowserEngine
 import com.openminis.desktop.platform.FilePickers
 
 /**
@@ -21,6 +22,11 @@ fun main() {
     // Upstream picks files through SAF; on the desktop this installs the
     // native Windows dialogs behind that contract.
     FilePickers.install()
+    // browser_use: every action is answered by the bundled Chromium. Installing
+    // the engine is cheap and side-effect free — Chromium itself starts lazily,
+    // and if it cannot start the engine answers a readable error per action
+    // instead of the app failing to launch.
+    CefBrowserEngine.install()
     runApp()
 }
 

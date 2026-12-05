@@ -26,7 +26,13 @@ object AppPaths {
     val config: Path = root.resolve("config")
     val logs: Path = root.resolve("logs")
 
-    val all: List<Path> get() = listOf(root, workspace, shared, attachments, offloads, memory, skills, docs, config, logs)
+    /** Screenshots taken by `browser_use` (`action: screenshot`). */
+    val browser: Path = root.resolve("browser")
+
+    /** Where Chromium writes downloads (CefDownloadHandler's target folder). */
+    val downloads: Path = root.resolve("downloads")
+
+    val all: List<Path> get() = listOf(root, workspace, shared, attachments, offloads, memory, skills, docs, config, logs, browser, downloads)
 
     init { all.forEach { runCatching { Files.createDirectories(it) } } }
 

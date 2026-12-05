@@ -32,6 +32,18 @@ jobs:
         with:
           gradle-version: "8.11.1"
 
+      # `packageMsi` runs :fetchJcefNatives, which downloads the 163 MB Chromium
+      # natives jar from Maven Central on every run otherwise. The key carries the
+      # exact natives tag (build.gradle.kts: jcefNativesTag), so bumping JCEF
+      # invalidates the cache instead of silently reusing an old bundle.
+      - name: Cache Chromium natives
+        uses: actions/cache@v4
+        with:
+          path: src/desktop/build/jcef-cache
+          key: jcef-natives-${{ runner.os }}-jcef-17e805a+cef-152.0.6+g708dc14+chromium-152.0.7977.83
+          restore-keys: |
+            jcef-natives-${{ runner.os }}-
+
       - name: Compile
         run: gradle --no-daemon :compileKotlin --stacktrace
 

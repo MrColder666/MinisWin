@@ -1,6 +1,8 @@
 package com.openminis.app.browser
 
 import android.content.Context
+import com.openminis.desktop.web.CefTabSession
+import com.openminis.desktop.web.CefTabs
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -21,6 +23,16 @@ import java.util.Date
  * quotas, selection, close/release are all enforced here) and page rendering
  * delegated to [BrowserUseManager.engine]. Downloads, cookie persistence and
  * WebView state files are Android plumbing and are not reproduced.
+ *
+ * ## Browser ownership (M2)
+ *
+ * Each `Tab` owns exactly one Chromium browser: [newTab] registers a
+ * [CefTabSession] for the tab's manager in [CefTabs], and closing the tab closes
+ * that browser. Switching tabs therefore only swaps the AWT component the
+ * `SwingPanel` shows — the browser, its history and its page state survive.
+ * Downloads and renderer crashes of any tab are reported back here, so the
+ * downloads sheet and the tab's [BrowserUseManager.isRendererDead] flag are
+ * driven by the real browser rather than by the agent's guesses.
  */
 class BrowserTabPool(private val context: Context) {
 
@@ -126,6 +138,16 @@ class BrowserTabPool(private val context: Context) {
         _activeDownload.value = DownloadUiState(filename = fileName, progress = 0f)
     }
 
+    /** Progress of the download in flight, as Chromium reports it. */
+    fun noteDownloadProgress(fileName: String, progress: Float) {
+        val current = _activeDownload.value
+        if (current == null) {
+            _activeDownload.value = DownloadUiState(filename = fileName, progress = progress.coerceIn(0f, 1f))
+        } else {
+            _activeDownload.value = current.copy(progress = progress.coerceIn(0f, 1f))
+        }
+    }
+
     fun noteDownloadDone() {
         _activeDownload.value?.let { dl -> noteDownload(dl.filename) }
         _activeDownload.value = null
@@ -154,10 +176,53 @@ class BrowserTabPool(private val context: Context) {
 
     private fun newTab(owner: String?): Tab {
         val id = nextId++
-        val tab = Tab(id = id, manager = BrowserUseManager().also { it.setProfile(_userAgentProfile.value) }, owner = owner)
+        val manager = BrowserUseManager().also { it.setProfile(_userAgentProfile.value) }
+        val tab = Tab(id = id, manager = manager, owner = owner)
         _tabs.value = _tabs.value + tab
         if (owner != null) lastTabByOwner[owner] = id
+        // The browser lives as long as the tab: registered here, closed in
+        // closeTab(), never recreated by a mount/unmount of the view.
+        CefTabs.ensure(manager, id, cefCallbacks(), agentOwned = owner != null)
         return tab
+    }
+
+    /** The session (and browser) of [tab], created if an older tab predates M2. */
+    fun sessionFor(tab: Tab): CefTabSession =
+        CefTabs.ensure(tab.manager, tab.id, cefCallbacks(), agentOwned = tab.owner != null)
+
+    /**
+     * What the browser of any of this pool's tabs reports back: download
+     * progress into [downloads] / [activeDownload], renderer death into the tab.
+     */
+    private fun cefCallbacks(): CefTabSession.Callbacks = object : CefTabSession.Callbacks {
+        override fun onDownloadStart(fileName: String) {
+            noteDownloadStart(fileName)
+            onDownloadEvent?.invoke("Downloading $fileName…")
+        }
+
+        override fun onDownloadProgress(fileName: String, percent: Int) {
+            noteDownloadProgress(fileName, percent / 100f)
+        }
+
+        override fun onDownloadDone(fileName: String, path: String) {
+            noteDownloadDone()
+            onDownloadEvent?.invoke(if (path.isBlank()) "Downloaded $fileName" else "Saved $fileName to $path")
+        }
+
+        override fun onRendererGone(reason: String) {
+            // CEF calls this on its own thread: close the browser off-thread so
+            // the tab can be recreated on its next use without blocking CEF.
+            Thread({
+                val dead = _tabs.value.filter { it.manager.isRendererDead }
+                dead.forEach { CefTabs.close(it.manager) }
+                if (dead.isNotEmpty()) {
+                    com.openminis.app.logging.AppLogger.warning(
+                        "BrowserTabPool",
+                        "[renderer] ${dead.size} tab(s) lost their renderer ($reason); they reopen on next use",
+                    )
+                }
+            }, "cef-renderer-restart").apply { isDaemon = true }.start()
+        }
     }
 
     /** Ids of [owner]'s tabs, in creation order. */
@@ -165,6 +230,10 @@ class BrowserTabPool(private val context: Context) {
         _tabs.value.filter { it.owner == owner }.map { it.id }
 
     fun closeTab(id: Int) {
+        _tabs.value.firstOrNull { it.id == id }?.let { closing ->
+            // Closing the tab closes its browser; nothing else references it.
+            CefTabs.close(closing.manager)
+        }
         _tabs.value = _tabs.value.filterNot { it.id == id }
         lastTabByOwner.entries.removeAll { it.value == id }
         if (_selectedTabId.value == id) {
@@ -222,6 +291,7 @@ class BrowserTabPool(private val context: Context) {
 
     /** Close every tab of this pool (chat removal). */
     fun destroyAllTabs() {
+        _tabs.value.forEach { tab -> CefTabs.close(tab.manager) }
         _tabs.value = emptyList()
         lastTabByOwner.clear()
         _selectedTabId.value = 0
@@ -314,6 +384,9 @@ class BrowserTabPool(private val context: Context) {
         tab.lastActivityDate = Date()
         if (_selectedTabId.value != tab.id && input.action.opensNewPage) _selectedTabId.value = tab.id
 
+        // Make sure the tab has its browser before the action runs: the engine
+        // needs a session, and this is the only place that knows the tab id.
+        sessionFor(tab)
         val result = tab.manager.execute(input)
         result.copy(tabId = tab.id)
     }
