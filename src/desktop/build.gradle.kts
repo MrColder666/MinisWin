@@ -11,6 +11,15 @@ plugins {
 group = "com.openminis"
 version = "0.2.0"
 
+// The upstream UI libraries pull kotlin-stdlib 2.4.x, whose metadata a 2.2.20
+// compiler refuses to read. Pin the stdlib (and drop the legacy jdk7/jdk8
+// modules) so the whole classpath stays on one Kotlin version.
+configurations.all {
+    resolutionStrategy.force("org.jetbrains.kotlin:kotlin-stdlib:2.2.20")
+    exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib-jdk7")
+    exclude(group = "org.jetbrains.kotlin", module = "kotlin-stdlib-jdk8")
+}
+
 kotlin {
     jvmToolchain(17)
     compilerOptions {
@@ -69,9 +78,9 @@ dependencies {
     implementation("com.squareup.okhttp3:okhttp-sse:4.12.0")
 
     // UI libraries the upstream screens use.
-    implementation("io.coil-kt.coil3:coil-compose:3.6.3")
-    implementation("io.coil-kt.coil3:coil-network-okhttp:3.6.3")
-    implementation("com.mikepenz:multiplatform-markdown-renderer-m3:0.46.0")
+    implementation("io.coil-kt.coil3:coil-compose:3.3.0")
+    implementation("io.coil-kt.coil3:coil-network-okhttp:3.3.0")
+    implementation("com.mikepenz:multiplatform-markdown-renderer-m3:0.38.0")
 
 
     // Room's multiplatform runtime: upstream's entities and DAOs are compiled
