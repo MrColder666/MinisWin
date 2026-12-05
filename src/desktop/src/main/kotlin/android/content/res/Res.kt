@@ -108,6 +108,8 @@ class DisplayMetrics {
  */
 open class Configuration {
 
+    constructor()
+
     constructor(other: Configuration) : this() {
         setTo(other)
     }
@@ -126,7 +128,7 @@ open class Configuration {
     }
 
     fun setLayoutDirection(locale: java.util.Locale?) {
-        layoutDirection = if (locale != null && java.awt.ComponentOrientation.getOrientation(locale).isRightToLeft) {
+        layoutDirection = if (locale != null && !java.awt.ComponentOrientation.getOrientation(locale).isLeftToRight) {
             1
         } else {
             0

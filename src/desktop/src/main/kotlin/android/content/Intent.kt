@@ -8,7 +8,7 @@ class Intent(var action: String? = null, var data: android.net.Uri? = null) {
     constructor(action: String, uri: android.net.Uri) : this(action, uri as android.net.Uri?)
 
     /** `Intent(Context, Class)` — the launch-an-activity form. */
-    constructor(context: android.content.Context?, cls: Class<*>?) : this((String?) null, (android.net.Uri?) null) {
+    constructor(context: android.content.Context?, cls: Class<*>?) : this(null as String?, null as android.net.Uri?) {
         component = cls?.let { android.content.ComponentName(context?.packageName ?: "", it.name) }
     }
 

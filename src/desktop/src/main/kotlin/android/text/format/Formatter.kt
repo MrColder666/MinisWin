@@ -24,7 +24,8 @@ object DateFormat {
         }
         return runCatching {
             java.time.format.DateTimeFormatterBuilder.getLocalizedDateTimePattern(
-                pattern, null, java.time.format.FormatStyle.SHORT, l,
+                java.time.format.FormatStyle.SHORT, null,
+                java.time.chrono.IsoChronology.INSTANCE, l,
             )
         }.getOrDefault(pattern)
     }

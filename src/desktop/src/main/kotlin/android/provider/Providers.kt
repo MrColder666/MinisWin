@@ -23,22 +23,6 @@ object OpenableColumns {
 }
 
 object MediaStore {
-    val EXTERNAL_CONTENT_URI: Uri = Uri.parse("content://media/external/file")
-    val AUTHORITY_URI: Uri = Uri.parse("content://media")
-
-    /** `MediaStore.Downloads`: one row per published download. */
-    object Downloads {
-        const val EXTERNAL_CONTENT_URI_STRING = "content://media/external/downloads"
-        val EXTERNAL_CONTENT_URI: Uri = Uri.parse(EXTERNAL_CONTENT_URI_STRING)
-        const val DISPLAY_NAME = MediaColumns.DISPLAY_NAME
-        const val SIZE = MediaColumns.SIZE
-        const val MIME_TYPE = MediaColumns.MIME_TYPE
-        const val RELATIVE_PATH = MediaColumns.RELATIVE_PATH
-        const val DATE_ADDED = MediaColumns.DATE_ADDED
-        const val DATE_MODIFIED = MediaColumns.DATE_MODIFIED
-        const val IS_PENDING = MediaColumns.IS_PENDING
-    }
-
     const val ACTION_IMAGE_CAPTURE = "android.media.action.IMAGE_CAPTURE"
     const val ACTION_VIDEO_CAPTURE = "android.media.action.VIDEO_CAPTURE"
     const val EXTRA_OUTPUT = "output"
@@ -117,6 +101,13 @@ object MediaStore {
     }
 
     object Downloads {
+        const val DISPLAY_NAME = MediaColumns.DISPLAY_NAME
+        const val SIZE = MediaColumns.SIZE
+        const val MIME_TYPE = MediaColumns.MIME_TYPE
+        const val RELATIVE_PATH = MediaColumns.RELATIVE_PATH
+        const val DATE_ADDED = MediaColumns.DATE_ADDED
+        const val DATE_MODIFIED = MediaColumns.DATE_MODIFIED
+        const val IS_PENDING = MediaColumns.IS_PENDING
         const val EXTERNAL_CONTENT_URI_STRING = "content://media/external/downloads"
         val EXTERNAL_CONTENT_URI: Uri = Uri.parse(EXTERNAL_CONTENT_URI_STRING)
 

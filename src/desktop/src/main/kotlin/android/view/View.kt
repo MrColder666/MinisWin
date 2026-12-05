@@ -17,13 +17,13 @@ import android.os.IBinder
  * clash. The two exceptions are [View.context], [View.parent] and [View.windowToken],
  * which upstream reads as properties and which have no accessor pair.
  */
-open class View(val context: Context) {
-
-    interface ViewParent {
+/** What a parent needs to know about a child; the desktop tree is flat. */
+interface ViewParent {
     fun requestLayout()
 }
 
-/** What a parent needs to know about a child; the desktop tree is flat. */
+open class View(val context: Context) {
+
     fun interface OnClickListener {
         fun onClick(v: View)
     }
