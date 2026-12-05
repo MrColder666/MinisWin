@@ -180,7 +180,6 @@ com/openminis/app/deeplink/DeepLinkHandler.kt
 com/openminis/app/diagnostics/ContentDiag.kt
 com/openminis/app/diagnostics/EnvironmentBanner.kt
 com/openminis/app/diagnostics/HangDetector.kt
-com/openminis/app/diagnostics/JankDiag.kt
 com/openminis/app/diagnostics/JankDiagStats.kt
 com/openminis/app/diagnostics/LargeAllocProbe.kt
 com/openminis/app/diagnostics/LaunchCycleBeacon.kt
