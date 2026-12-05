@@ -1,0 +1,17 @@
+# Upstream files compiled as desktop code — paths relative to
+# src/android/app/src/main/java. Copied verbatim by the :syncUpstream task.
+# Grow this list package by package; never edit a file that is listed here.
+
+# ── design system ──────────────────────────────────────────────────────────
+com/openminis/app/ui/theme/Theme.kt
+com/openminis/app/ui/theme/ChatColors.kt
+
+# ── components ────────────────────────────────────────────────────────────
+com/openminis/app/ui/components/MinisButton.kt
+com/openminis/app/ui/components/SectionDesign.kt
+com/openminis/app/ui/components/MinisMenu.kt
+com/openminis/app/ui/components/MenuItemIcon.kt
+com/openminis/app/ui/components/SectionDropdown.kt
+com/openminis/app/ui/components/FitOrWrapLine.kt
+com/openminis/app/ui/components/DialogTextField.kt
+com/openminis/app/ui/components/SwipeRowActions.kt

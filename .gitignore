@@ -1,0 +1,7 @@
+
+# desktop build
+src/desktop/build/
+src/desktop/.gradle/
+.idea/
+*.iml
+local.properties
