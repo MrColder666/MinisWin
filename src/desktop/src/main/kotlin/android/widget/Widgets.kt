@@ -38,10 +38,6 @@ open class TextView(context: Context) : View(context) {
 
     var background: Any? = null
 
-    fun setGravity(value: Int) {
-        gravity = value
-    }
-
     /** `TextView.setTextSize(unit, size)`: units are ignored, sp is assumed. */
     fun setTextSize(unit: Int, size: Float) {
         textSize = if (unit == android.util.TypedValue.COMPLEX_UNIT_PX) size else size
@@ -107,7 +103,6 @@ open class LinearLayout(context: Context) : ViewGroup(context) {
         this.orientation = orientation
     }
 
-    fun setGravity(gravity: Int) {}
     fun setWeightSum(sum: Float) {}
 
     companion object {
