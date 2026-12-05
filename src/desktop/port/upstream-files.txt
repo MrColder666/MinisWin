@@ -15,3 +15,43 @@ com/openminis/app/ui/components/SectionDropdown.kt
 com/openminis/app/ui/components/FitOrWrapLine.kt
 com/openminis/app/ui/components/DialogTextField.kt
 com/openminis/app/ui/components/SwipeRowActions.kt
+
+# ── data models (platform-free) ───────────────────────────────────────────
+com/openminis/app/data/model/AgentContentPart.kt
+com/openminis/app/data/model/AgentToolDefinition.kt
+com/openminis/app/data/model/AgentTypes.kt
+com/openminis/app/data/model/ContentPart.kt
+com/openminis/app/data/model/LLMError.kt
+com/openminis/app/data/model/LLMMessage.kt
+com/openminis/app/data/model/LLMModel.kt
+com/openminis/app/data/model/LLMStreamChunk.kt
+com/openminis/app/data/model/LLMUsage.kt
+com/openminis/app/data/model/ModelAttributionSnapshot.kt
+com/openminis/app/data/model/ModelContextWindowHeuristic.kt
+com/openminis/app/data/model/ProviderConfig.kt
+com/openminis/app/data/model/SubAgentDefinition.kt
+com/openminis/app/data/model/SystemVoiceEntries.kt
+com/openminis/app/data/model/VoiceModality.kt
+com/openminis/app/data/model/VoiceProviderTemplate.kt
+
+# ── Room schema: entities and DAOs only ───────────────────────────────────
+# AppDatabase.kt / ProviderDatabase.kt / DatabaseVersionGuard.kt are NOT here:
+# their only Android-specific code is Room.databaseBuilder(context, …). The
+# desktop declarations live in desktop/data/MinDatabase.kt against the same
+# entities, same versions.
+com/openminis/app/data/db/ChatDao.kt
+com/openminis/app/data/db/ChatSessionEntity.kt
+com/openminis/app/data/db/CompactMarkerEntity.kt
+com/openminis/app/data/db/FolderEntity.kt
+com/openminis/app/data/db/MessageEntity.kt
+com/openminis/app/data/db/ProviderAgentLoopIdEntity.kt
+com/openminis/app/data/db/ProviderConfigDao.kt
+com/openminis/app/data/db/ProviderConfigMetaEntity.kt
+com/openminis/app/data/db/ProviderInstanceEntity.kt
+com/openminis/app/data/db/ProviderModelEntryEntity.kt
+com/openminis/app/data/db/ProviderModelGroupEntity.kt
+com/openminis/app/data/db/ProviderThinkingRuleEntity.kt
+com/openminis/app/data/db/UsageRecord.kt
+com/openminis/app/data/db/UsageRowRecord.kt
+com/openminis/app/data/db/WebAppShortcutDao.kt
+com/openminis/app/data/db/WebAppShortcutEntity.kt

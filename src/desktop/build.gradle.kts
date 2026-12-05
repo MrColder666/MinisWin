@@ -4,6 +4,8 @@ plugins {
     kotlin("jvm") version "2.2.20"
     id("org.jetbrains.compose") version "1.13.0"
     id("org.jetbrains.kotlin.plugin.compose") version "2.2.20"
+    kotlin("plugin.serialization") version "2.2.20"
+    id("com.google.devtools.ksp") version "2.2.20-2.0.4"
 }
 
 group = "com.openminis"
@@ -37,7 +39,20 @@ dependencies {
     // Icons are the only Compose multiplatform artifact JetBrains stopped
     // publishing after 1.7.3; the API it exposes (ImageVector) has not changed.
     implementation("org.jetbrains.compose.material:material-icons-extended:1.7.3")
+
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.1")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
+
+    // Room's multiplatform runtime: upstream's entities and DAOs are compiled
+    // unchanged, the desktop declarations live in desktop/data/MinDatabase.kt.
+    implementation("androidx.room:room-runtime:2.8.5")
+    ksp("androidx.room:room-compiler:2.8.5")
+    implementation("androidx.sqlite:sqlite-bundled:2.7.1")
+
+    testImplementation(kotlin("test"))
 }
+
+tasks.test { useJUnitPlatform() }
 
 kotlin.sourceSets["main"].kotlin.srcDir(syncUpstream)
 
