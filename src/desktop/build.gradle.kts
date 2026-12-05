@@ -3,7 +3,6 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.URI
-import java.nio.file.Files
 
 plugins {
     kotlin("jvm") version "2.2.20"
@@ -241,12 +240,10 @@ val fetchJcefNatives = tasks.register("fetchJcefNatives") {
             ?.maxByOrNull { it.length() }
         if (restored != null) {
             logger.lifecycle("jcef: reusing cached ${restored.name} (${restored.length() / (1024 * 1024)} MB)")
-            Files.createDirectories(jar.parentFile.toPath())
-            java.nio.file.Files.copy(
-                restored.toPath(),
-                jar.toPath(),
-                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
-            )
+            jar.parentFile.mkdirs()
+            // kotlin.io: `java.nio` is shadowed by the `java` extension inside a
+            // Gradle Kotlin DSL script.
+            restored.copyTo(jar, overwrite = true)
             return@doLast
         }
         logger.lifecycle("jcef: cache dir ${jar.parentFile} holds ${jar.parentFile.list()?.size ?: 0} entry(ies)")
