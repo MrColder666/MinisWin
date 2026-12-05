@@ -1,11 +1,13 @@
 package com.openminis.desktop
 
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import com.openminis.app.MinisApp
+import com.openminis.app.logging.AppLogger
 import com.openminis.app.ui.navigation.AppNavigation
 import com.openminis.app.ui.theme.MinisTheme
 import com.openminis.desktop.platform.FilePickers
@@ -19,11 +21,6 @@ fun main() {
     // Upstream picks files through SAF; on the desktop this installs the
     // native Windows dialogs behind that contract.
     FilePickers.install()
-    // Settings > About's "Check for updates automatically" switch and the
-    // update badge: upstream hooks the process lifecycle from Application
-    // .onCreate, the desktop has one window for the life of the process, so it
-    // is wired here. The check itself is throttled by UpdatePolicy.
-    com.openminis.app.data.UpdateAutoChecker.install(MinisApp)
     runApp()
 }
 
@@ -34,6 +31,19 @@ private fun runApp() = application {
         state = rememberWindowState(size = DpSize(1180.dp, 820.dp)),
     ) {
         MinisTheme(darkTheme = true) {
+            // Settings > About's "Check for updates automatically" switch and
+            // the update badge. Upstream hooks the process lifecycle from
+            // Application.onCreate; the desktop has one window for the life of
+            // the process, and the observer is registered from the composition
+            // so it lands on the same (main) dispatcher the lifecycle runtime
+            // expects. The check itself is throttled by UpdatePolicy — at most
+            // one request per 24 h (stable) / 6 h (beta) per launch surface —
+            // and a failure here only means no automatic check, never a broken
+            // startup.
+            LaunchedEffect(Unit) {
+                runCatching { com.openminis.app.data.UpdateAutoChecker.install(MinisApp) }
+                    .onFailure { AppLogger.warning("Desktop", "auto update check not installed: ${it.message}") }
+            }
             AppNavigation(
                 chatRepository = MinisApp.chatRepository,
                 providerRepository = MinisApp.providerRepository,
