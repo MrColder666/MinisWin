@@ -3,6 +3,7 @@ import java.io.BufferedOutputStream
 import java.io.File
 import java.io.FileOutputStream
 import java.net.URI
+import java.nio.file.Files
 
 plugins {
     kotlin("jvm") version "2.2.20"
@@ -230,6 +231,25 @@ val fetchJcefNatives = tasks.register("fetchJcefNatives") {
             logger.lifecycle("jcef: cached ${jar.name} (${jar.length() / (1024 * 1024)} MB)")
             return@doLast
         }
+        // CI restores this directory from the actions/cache entry. If the name
+        // ever differs (a different natives tag, a restored archive laid out
+        // slightly differently) a complete jar in the cache is still a complete
+        // jar: reuse it instead of re-downloading 163 MB.
+        val restored = jar.parentFile.listFiles()
+            ?.filter { it.isFile && it.name.startsWith("jcef-natives-") && it.extension == "jar" }
+            ?.filter { it.length() > 100L * 1024 * 1024 }
+            ?.maxByOrNull { it.length() }
+        if (restored != null) {
+            logger.lifecycle("jcef: reusing cached ${restored.name} (${restored.length() / (1024 * 1024)} MB)")
+            Files.createDirectories(jar.parentFile.toPath())
+            java.nio.file.Files.copy(
+                restored.toPath(),
+                jar.toPath(),
+                java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+            )
+            return@doLast
+        }
+        logger.lifecycle("jcef: cache dir ${jar.parentFile} holds ${jar.parentFile.list()?.size ?: 0} entry(ies)")
         jar.parentFile.mkdirs()
         val url = URI.create(
             "https://repo1.maven.org/maven2/me/friwi/jcef-natives-$jcefPlatform/$jcefNativesTag/" +
