@@ -31,6 +31,22 @@ val upstreamFiles: List<String> = portListFile.readLines()
 val syncUpstream = tasks.register<Sync>("syncUpstream") {
     from(upstreamRoot) { include(upstreamFiles) }
     into(layout.buildDirectory.dir("upstream-src"))
+    doLast {
+        // The only rewrite applied to copied upstream code.
+        // ChatDao declares three `@RawQuery` methods taking Android's
+        // SupportSQLiteQuery; Room's multiplatform runtime takes
+        // androidx.room.RoomRawQuery instead. Same shape (sql + bind args),
+        // so the substitution is mechanical and visible here.
+        val chatDao = layout.buildDirectory
+            .file("upstream-src/com/openminis/app/data/db/ChatDao.kt").get().asFile
+        if (chatDao.exists()) {
+            chatDao.writeText(
+                chatDao.readText()
+                    .replace("import androidx.sqlite.db.SupportSQLiteQuery", "import androidx.room.RoomRawQuery")
+                    .replace("SupportSQLiteQuery", "RoomRawQuery"),
+            )
+        }
+    }
 }
 
 dependencies {
