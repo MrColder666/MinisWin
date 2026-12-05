@@ -138,14 +138,30 @@ class NotificationChannel(
     private val importance: Int,
 ) {
 
+    @get:JvmName("jvmDescription")
+    @set:JvmName("jvmSetDescription")
     var description: String? = null
+    @get:JvmName("jvmGroup")
+    @set:JvmName("jvmSetGroup")
     var group: String? = null
+    @get:JvmName("jvmEnableVibration")
+    @set:JvmName("jvmSetEnableVibration")
     var enableVibration: Boolean = true
+    @get:JvmName("jvmEnableLights")
+    @set:JvmName("jvmSetEnableLights")
     var enableLights: Boolean = true
     var shouldVibrate: Boolean = true
+    @get:JvmName("jvmSound")
+    @set:JvmName("jvmSetSound")
     var sound: android.net.Uri? = null
+    @get:JvmName("jvmVibrationPattern")
+    @set:JvmName("jvmSetVibrationPattern")
     var vibrationPattern: LongArray? = null
+    @get:JvmName("jvmShowBadge")
+    @set:JvmName("jvmSetShowBadge")
     var showBadge: Boolean = true
+    @get:JvmName("jvmBypassDnd")
+    @set:JvmName("jvmSetBypassDnd")
     var bypassDnd: Boolean = false
 
     fun getId(): String = id
@@ -478,6 +494,8 @@ class ApplicationExitInfo {
     var importance: Int = 0
     var pid: Int = 0
     var processName: String? = null
+    @get:JvmName("jvmDescription")
+    @set:JvmName("jvmSetDescription")
     var description: String? = null
 
     fun getTraceInputStream(): java.io.InputStream? = null

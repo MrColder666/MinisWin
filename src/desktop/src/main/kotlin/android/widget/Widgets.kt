@@ -12,9 +12,13 @@ import android.view.ViewGroup
  */
 
 open class TextView(context: Context) : View(context) {
+    @get:JvmName("jvmText")
+    @set:JvmName("jvmSetText")
     var text: CharSequence = ""
         private set
 
+    @get:JvmName("jvmTextSize")
+    @set:JvmName("jvmSetTextSize")
     var textSize: Float = 14f
         private set
 
@@ -42,6 +46,8 @@ open class TextView(context: Context) : View(context) {
 }
 
 open class EditText(context: Context) : TextView(context) {
+    @get:JvmName("jvmHint")
+    @set:JvmName("jvmSetHint")
     var hint: CharSequence = ""
         private set
 
@@ -66,6 +72,8 @@ open class CheckBox(context: Context) : TextView(context) {
 }
 
 open class ImageView(context: Context) : View(context) {
+    @get:JvmName("jvmScaleType")
+    @set:JvmName("jvmSetScaleType")
     var scaleType: Int = 0
         private set
 
@@ -85,6 +93,8 @@ open class ScrollView(context: Context) : ViewGroup(context) {
 open class FrameLayout(context: Context) : ViewGroup(context)
 
 open class LinearLayout(context: Context) : ViewGroup(context) {
+    @get:JvmName("jvmOrientation")
+    @set:JvmName("jvmSetOrientation")
     var orientation: Int = HORIZONTAL
         private set
 

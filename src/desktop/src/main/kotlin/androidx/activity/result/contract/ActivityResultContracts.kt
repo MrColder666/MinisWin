@@ -214,9 +214,11 @@ object ActivityResultContracts {
         }
     }
 
-    private fun mediaMimeTypes(type: PickVisualMedia.VisualMediaType): List<String> = when (type) {
-        PickVisualMedia.ImageOnly -> listOf("image/*")
-        PickVisualMedia.VideoOnly -> listOf("video/*")
+}
+
+private fun mediaMimeTypes(type: ActivityResultContracts.PickVisualMedia.VisualMediaType): List<String> =
+    when (type) {
+        ActivityResultContracts.PickVisualMedia.ImageOnly -> listOf("image/*")
+        ActivityResultContracts.PickVisualMedia.VideoOnly -> listOf("video/*")
         else -> listOf("image/*", "video/*")
     }
-}

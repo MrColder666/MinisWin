@@ -3,10 +3,15 @@ package android.content
 /** `android.content.Intent` on the desktop: a data holder, no dispatching. */
 class Intent(var action: String? = null, var data: android.net.Uri? = null) {
     private val extras = HashMap<String, Any?>()
+    private val categories = mutableSetOf<String>()
 
     constructor(action: String, uri: android.net.Uri) : this(action, uri as android.net.Uri?)
 
+    @get:JvmName("jvmType")
+    @set:JvmName("jvmSetType")
     var type: String? = null
+    @get:JvmName("jvmFlags")
+    @set:JvmName("jvmSetFlags")
     var flags: Int = 0
     var `package`: String? = null
 
@@ -27,9 +32,106 @@ class Intent(var action: String? = null, var data: android.net.Uri? = null) {
     fun addFlags(flags: Int) = apply { this.flags = this.flags or flags }
     fun getExtras(): android.os.Bundle = android.os.Bundle().also { b -> extras.forEach { (k, v) -> b.put(k, v) } }
 
+    fun putExtra(name: String, value: android.net.Uri?) = apply { extras[name] = value }
+    fun putExtra(name: String, value: java.io.Serializable?) = apply { extras[name] = value }
+    fun putExtra(name: String, value: Array<String>?) = apply { extras[name] = value }
+    fun putExtra(name: String, value: ArrayList<String>?) = apply { extras[name] = value }
+    fun putExtra(name: String, value: CharSequence?) = apply { extras[name] = value?.toString() }
+    fun putExtra(name: String, value: Float) = apply { extras[name] = value }
+    fun putExtra(name: String, value: Double) = apply { extras[name] = value }
+    fun putExtra(name: String, value: ByteArray?) = apply { extras[name] = value }
+
+    fun getParcelableExtra(name: String): Any? = extras[name]
+    fun <T> getParcelableExtra(name: String, clazz: Class<T>): T? = extras[name] as? T
+    fun getStringArrayListExtra(name: String): ArrayList<String>? {
+        @Suppress("UNCHECKED_CAST")
+        return extras[name] as? ArrayList<String>
+    }
+
+    fun getCharSequenceExtra(name: String): CharSequence? = extras[name] as? CharSequence
+    fun getFloatExtra(name: String, defValue: Float): Float = (extras[name] as? Number)?.toFloat() ?: defValue
+    fun getDoubleExtra(name: String, defValue: Double): Double = (extras[name] as? Number)?.toDouble() ?: defValue
+    fun getSerializableExtra(name: String): java.io.Serializable? = extras[name] as? java.io.Serializable
+    fun getDataString(): String? = data?.toString()
+    fun setType(type: String?) = apply { this.type = type }
+    fun getType(): String? = type
+    fun addCategory(category: String?) = apply { categories += category ?: return@apply }
+    fun getCategories(): Set<String>? = categories
+    fun hasCategory(category: String?): Boolean = categories?.contains(category) == true
+    fun setFlags(flags: Int) = apply { this.flags = flags }
+    fun getFlags(): Int = flags
+    fun getAction(): String? = action
+    fun setAction(action: String?) = apply { this.action = action }
+    fun getData(): android.net.Uri? = data
+    fun setPackage(packageName: String?) = apply { this.package = packageName }
+    fun getPackage(): String? = package
+    fun clone(): Intent = Intent(action, data).also { copy ->
+        copy.type = type
+        copy.flags = flags
+        copy.package = package
+        extras.forEach { (k, v) -> copy.extras[k] = v }
+    }
+
+    override fun toString(): String = "Intent(${action ?: ""}, ${data ?: ""})"
+
     companion object {
+        const val ACTION_MAIN = "android.intent.action.MAIN"
+        const val ACTION_VIEW = "android.intent.action.VIEW"
+        const val ACTION_SEND = "android.intent.action.SEND"
+        const val ACTION_SEND_MULTIPLE = "android.intent.action.SEND_MULTIPLE"
+        const val ACTION_EDIT = "android.intent.action.EDIT"
+        const val ACTION_INSERT = "android.intent.action.INSERT"
+        const val ACTION_PICK = "android.intent.action.PICK"
+        const val ACTION_CREATE_DOCUMENT = "android.intent.action.CREATE_DOCUMENT"
+        const val ACTION_OPEN_DOCUMENT = "android.intent.action.OPEN_DOCUMENT"
+        const val ACTION_OPEN_DOCUMENT_TREE = "android.intent.action.OPEN_DOCUMENT_TREE"
+        const val ACTION_GET_CONTENT = "android.intent.action.GET_CONTENT"
+        const val ACTION_CHOOSER = "android.intent.action.CHOOSER"
+        const val ACTION_SENDTO = "android.intent.action.SENDTO"
+        const val ACTION_DIAL = "android.intent.action.DIAL"
+        const val ACTION_VIEW_MULTIPLE = "android.intent.action.VIEW_MULTIPLE"
+
+        const val CATEGORY_DEFAULT = "android.intent.category.DEFAULT"
+        const val CATEGORY_BROWSABLE = "android.intent.category.BROWSABLE"
+        const val CATEGORY_LAUNCHER = "android.intent.category.LAUNCHER"
+        const val CATEGORY_OPENABLE = "android.intent.category.OPENABLE"
+
+        const val EXTRA_TEXT = "android.intent.extra.TEXT"
+        const val EXTRA_HTML_TEXT = "android.intent.extra.HTML_TEXT"
+        const val EXTRA_STREAM = "android.intent.extra.STREAM"
+        const val EXTRA_SUBJECT = "android.intent.extra.SUBJECT"
+        const val EXTRA_TITLE = "android.intent.extra.TITLE"
+        const val EXTRA_EMAIL = "android.intent.extra.EMAIL"
+        const val EXTRA_CC = "android.intent.extra.CC"
+        const val EXTRA_BCC = "android.intent.extra.BCC"
+        const val EXTRA_MIME_TYPES = "android.intent.extra.MIME_TYPES"
+        const val EXTRA_ALLOW_MULTIPLE = "android.intent.extra.ALLOW_MULTIPLE"
+        const val EXTRA_INTENT = "android.intent.extra.INTENT"
+        const val EXTRA_PACKAGE_NAME = "android.intent.extra.PACKAGE_NAME"
+
         const val FLAG_ACTIVITY_NEW_TASK = 0x10000000
+        const val FLAG_ACTIVITY_CLEAR_TOP = 0x04000000
+        const val FLAG_ACTIVITY_SINGLE_TOP = 0x20000000
+        const val FLAG_ACTIVITY_CLEAR_TASK = 0x00008000
+        const val FLAG_ACTIVITY_NO_HISTORY = 0x40000000
         const val FLAG_GRANT_READ_URI_PERMISSION = 0x1
+        const val FLAG_GRANT_WRITE_URI_PERMISSION = 0x2
+        const val FLAG_GRANT_PERSISTABLE_URI_PERMISSION = 0x40
+
+        /** Windows has exactly one handler per intent, so a chooser is the intent itself. */
+        @JvmStatic
+        fun createChooser(target: Intent, title: CharSequence?): Intent =
+            Intent(ACTION_CHOOSER, null).apply {
+                putExtra(EXTRA_INTENT, target)
+                putExtra(EXTRA_TITLE, title?.toString())
+            }
+
+        @JvmStatic
+        fun createChooser(target: Intent, title: CharSequence?, sender: Any?): Intent =
+            createChooser(target, title)
+
+        @JvmStatic
+        fun makeMainActivity(activity: ComponentName?): Intent = Intent(ACTION_MAIN, null)
     }
 }
 

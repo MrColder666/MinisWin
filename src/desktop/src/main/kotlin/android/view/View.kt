@@ -369,7 +369,11 @@ open class ViewGroup(context: Context) : View(context), View.ViewParent {
         var topMargin: Int = 0
         var rightMargin: Int = 0
         var bottomMargin: Int = 0
+        @get:JvmName("jvmMarginStart")
+        @set:JvmName("jvmSetMarginStart")
         var marginStart: Int = 0
+        @get:JvmName("jvmMarginEnd")
+        @set:JvmName("jvmSetMarginEnd")
         var marginEnd: Int = 0
 
         override fun setMargins(left: Int, top: Int, right: Int, bottom: Int) {

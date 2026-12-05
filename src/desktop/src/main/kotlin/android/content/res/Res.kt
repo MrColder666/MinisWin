@@ -70,10 +70,6 @@ open class Resources(private val context: Context? = null) {
 
     open fun getAssets(): AssetManager = AssetManager(context)
 
-    fun getConfiguration(): Configuration = configuration
-
-    fun getDisplayMetrics(): DisplayMetrics = displayMetrics
-
     class NotFoundException(message: String?) : RuntimeException(message)
 
     /** `Resources.Theme` — attribute lookups have no resource table to read. */
@@ -112,6 +108,8 @@ class DisplayMetrics {
  */
 open class Configuration {
 
+    @get:JvmName("jvmLocale")
+    @set:JvmName("jvmSetLocale")
     var locale: Locale = Locale.getDefault()
     var locales: android.os.LocaleList = android.os.LocaleList.getDefault()
     var orientation: Int = ORIENTATION_LANDSCAPE

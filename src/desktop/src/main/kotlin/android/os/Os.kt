@@ -181,7 +181,11 @@ object Debug {
         var dalvikPss: Int = 0
         var nativePss: Int = 0
         var otherPss: Int = 0
+        @get:JvmName("jvmTotalPrivateDirty")
+        @set:JvmName("jvmSetTotalPrivateDirty")
         var totalPrivateDirty: Int = 0
+        @get:JvmName("jvmTotalSharedDirty")
+        @set:JvmName("jvmSetTotalSharedDirty")
         var totalSharedDirty: Int = 0
 
         fun totalPss(): Int = totalPss

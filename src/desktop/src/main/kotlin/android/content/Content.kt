@@ -115,7 +115,15 @@ open class ClipboardManager {
     private val fallback = arrayOfNulls<ClipData>(1)
     private val listeners = mutableListOf<OnPrimaryClipChangedListener>()
 
-    open var primaryClip: ClipData?
+    /**
+     * Both spellings are used upstream (`cm.primaryClip?.getItemAt(0)` and
+     * `cm.setPrimaryClip(clip)`). The property getter/setter would take the JVM names
+     * `getPrimaryClip`/`setPrimaryClip`, so they are renamed and the functions keep the
+     * Android names.
+     */
+    @get:JvmName("primaryClipSnapshot")
+    @set:JvmName("primaryClipUpdate")
+    var primaryClip: ClipData?
         get() = read()
         set(value) {
             write(value)

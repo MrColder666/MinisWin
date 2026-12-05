@@ -14,29 +14,19 @@ import android.view.View
  */
 class Toast private constructor(private val context: Context) {
 
-    var duration: Int = LENGTH_SHORT
-        private set
-
-    var text: CharSequence? = null
-        private set
-
-    var gravity: Int = Gravity.BOTTOM
-        private set
-
-    var xOffset: Int = 0
-        private set
-
-    var yOffset: Int = 0
-        private set
-
+    private var durationValue: Int = LENGTH_SHORT
+    private var textValue: CharSequence? = null
+    private var gravityValue: Int = Gravity.BOTTOM
+    private var xOffsetValue: Int = 0
+    private var yOffsetValue: Int = 0
     private var customView: View? = null
 
     fun setDuration(duration: Int) {
-        this.duration = duration
+        durationValue = duration
     }
 
     fun setText(text: CharSequence?) {
-        this.text = text
+        textValue = text
     }
 
     fun setView(view: View?) {
@@ -44,23 +34,23 @@ class Toast private constructor(private val context: Context) {
     }
 
     fun setGravity(gravity: Int, xOffset: Int, yOffset: Int) {
-        this.gravity = gravity
-        this.xOffset = xOffset
-        this.yOffset = yOffset
+        gravityValue = gravity
+        xOffsetValue = xOffset
+        yOffsetValue = yOffset
     }
 
-    fun getGravity(): Int = gravity
-    fun getXOffset(): Int = xOffset
-    fun getYOffset(): Int = yOffset
+    fun getGravity(): Int = gravityValue
+    fun getXOffset(): Int = xOffsetValue
+    fun getYOffset(): Int = yOffsetValue
     fun getView(): View? = customView
-    fun getDuration(): Int = duration
+    fun getDuration(): Int = durationValue
 
     fun show() {
         val sink = ToastSink.handler
         if (sink != null) {
             runCatching { sink(this) }
         } else {
-            println("[toast] ${text ?: ""}")
+            println("[toast] ${textValue ?: ""}")
         }
     }
 
@@ -73,8 +63,8 @@ class Toast private constructor(private val context: Context) {
         @JvmStatic
         fun makeText(context: Context, text: CharSequence, duration: Int): Toast =
             Toast(context).apply {
-                this.text = text
-                this.duration = duration
+                setText(text)
+                setDuration(duration)
             }
 
         @JvmStatic

@@ -80,10 +80,9 @@ class NotificationCompat private constructor() {
         }
     }
 
-    class Builder {
+    class Builder(val channelId: String?) {
 
-        private val context: Context?
-        val channelId: String?
+        private var context: Context? = null
 
         var contentTitle: CharSequence? = null
         var contentText: CharSequence? = null
@@ -118,15 +117,13 @@ class NotificationCompat private constructor() {
         var publicVersion: Notification? = null
         val actions = mutableListOf<Action>()
 
-        constructor(context: Context, channelId: String) {
+        constructor(context: Context, channelId: String) : this(channelId) {
             this.context = context
-            this.channelId = channelId
         }
 
         /** Pre-channels constructor (API < 26); upstream uses the two-arg form. */
-        constructor(context: Context) {
+        constructor(context: Context) : this(null as String?) {
             this.context = context
-            this.channelId = null
         }
 
         fun setSmallIcon(icon: Int): Builder = apply { smallIcon = icon }
