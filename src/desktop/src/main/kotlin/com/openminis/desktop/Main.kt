@@ -19,6 +19,11 @@ fun main() {
     // Upstream picks files through SAF; on the desktop this installs the
     // native Windows dialogs behind that contract.
     FilePickers.install()
+    // Settings > About's "Check for updates automatically" switch and the
+    // update badge: upstream hooks the process lifecycle from Application
+    // .onCreate, the desktop has one window for the life of the process, so it
+    // is wired here. The check itself is throttled by UpdatePolicy.
+    com.openminis.app.data.UpdateAutoChecker.install(MinisApp)
     runApp()
 }
 

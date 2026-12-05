@@ -9,7 +9,14 @@ object BuildConfig {
     const val BUILD_TYPE = "release"
     const val DEBUG = false
     const val DEV_TOOLS = false
-    const val VERSION_CODE = 1
+    /**
+     * `major*10000 + minor*100 + patch` of [VERSION_NAME] — the same encoding
+     * the updater derives from a release tag (Windows releases carry no build
+     * counter). Keep the two in sync when bumping the version: the update
+     * badge and "skip this version" in `UpdateStateStore` compare these
+     * integers, while the update itself is decided by [VERSION_NAME].
+     */
+    const val VERSION_CODE = 200
     const val VERSION_NAME = "0.2.0"
     const val RELEASE_REPO = "MrColder666/MinisWin"
     const val UPDATE_CHANNEL = "stable"

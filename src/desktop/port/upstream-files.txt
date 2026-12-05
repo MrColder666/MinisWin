@@ -118,7 +118,6 @@ com/openminis/app/data/PayloadSizeAudit.kt
 com/openminis/app/data/PendingUpdateStore.kt
 com/openminis/app/data/SessionForkManager.kt
 com/openminis/app/data/UpdateAutoChecker.kt
-com/openminis/app/data/UpdateChecker.kt
 com/openminis/app/data/UpdatePolicy.kt
 com/openminis/app/data/UpdateStateStore.kt
 com/openminis/app/data/db/ChatDao.kt
