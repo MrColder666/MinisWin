@@ -390,6 +390,7 @@ class Path {
         addRoundRect(rect.left, rect.top, rect.right, rect.bottom, rx, ry, dir)
 
     fun addRoundRect(left: Float, top: Float, right: Float, bottom: Float, rx: Float, ry: Float) {
+        lastRoundRect = floatArrayOf(left, top, right, bottom, rx)
         path.append(
             java.awt.geom.RoundRectangle2D.Float(left, top, right - left, bottom - top, rx * 2, ry * 2),
             false,
@@ -422,8 +423,17 @@ class Path {
         path.transform(java.awt.geom.AffineTransform.getTranslateInstance(dx.toDouble(), dy.toDouble()))
     }
 
-    /** The AWT geometry underneath — the Skia bridge walks it. */
+    /** The AWT geometry underneath. */
     internal fun toAwtPath(): java.awt.geom.Path2D = path
+
+    /**
+     * The last round rect added (`l, t, r, b, radius`), kept so the Skia bridge can
+     * hand the canvas an exact `RRect` — Skia's own path API is not reachable from the
+     * AWT geometry.
+     */
+    private var lastRoundRect: FloatArray? = null
+
+    internal fun recordedRoundRect(): FloatArray? = lastRoundRect
 
     fun isEmpty(): Boolean = path.currentPoint == null && path.bounds2D.isEmpty
 

@@ -8,7 +8,7 @@ import androidx.compose.ui.unit.Density
  * no software keyboard: the window is resized instead, so the IME never covers the
  * content and the flag is always false.
  */
-val WindowInsets.isImeVisible: Boolean
+val WindowInsets.Companion.isImeVisible: Boolean
     get() = false
 
 /** The desktop counterpart of `WindowInsets.ime`'s bottom, kept for symmetry. */

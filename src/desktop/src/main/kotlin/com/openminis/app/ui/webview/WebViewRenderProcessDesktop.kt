@@ -10,7 +10,7 @@ package com.openminis.app.ui.webview
  */
 object WebViewRenderProcess {
 
-    fun handle(tag: String, detail: String?): Boolean {
+    fun handle(tag: String, detail: Any?): Boolean {
         android.util.Log.w(tag, "render process gone: ${detail ?: "unknown"}")
         return true
     }

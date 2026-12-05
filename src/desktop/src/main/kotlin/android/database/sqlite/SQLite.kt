@@ -20,10 +20,11 @@ import java.io.File
  * Every database file is still created under `%LOCALAPPDATA%\Minis\db` so the paths
  * upstream computes exist and `deleteDatabase` behaves.
  */
-open class SQLiteDatabase internal constructor(private val path: String) {
+open class SQLiteDatabase internal constructor(private val path: String) : java.io.Closeable {
 
     private var open = true
-    private var version = 0
+    /** Schema version; upstream reads `db.version` (and `.use {}` closes the handle). */
+    var version = 0
     private var transactionDepth = 0
     private var transactionSuccessful = false
     private var nextRowId = 1L
@@ -36,9 +37,9 @@ open class SQLiteDatabase internal constructor(private val path: String) {
     /** `SQLiteDatabase.isReadOnly` — ConfigAuditLog skips migrations on a read-only open. */
     open val isReadOnly: Boolean get() = false
 
-    open fun getVersion(): Int = version
+    open fun close() {}
 
-    open fun setVersion(version: Int) { this.version = version }
+    open fun isOpen(): Boolean = true
 
     open fun execSQL(sql: String) {
         statements += sql

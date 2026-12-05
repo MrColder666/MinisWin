@@ -161,7 +161,7 @@ val syncUpstream = tasks.register<Sync>("syncUpstream") {
                 .replace("ShaderBrush(shader)", "shader")
                 // The matrix only existed to rotate the shader; the brush is centred on
                 // the pivot, so the rotation is dropped with it.
-                .replace(Regex("""[ \t]*shader\.setLocalMatrix\(matrix\)\n"""), "")
+                .replace("shader.setLocalMatrix(matrix)", "/* [desktop] brush is already centred on the pivot */")
         }
 
         // Eighth rewrite: the Skia bridge imports.
