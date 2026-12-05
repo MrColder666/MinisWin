@@ -234,19 +234,29 @@ val fetchJcefNatives = tasks.register("fetchJcefNatives") {
         // ever differs (a different natives tag, a restored archive laid out
         // slightly differently) a complete jar in the cache is still a complete
         // jar: reuse it instead of re-downloading 163 MB.
-        val restored = jar.parentFile.listFiles()
-            ?.filter { it.isFile && it.name.startsWith("jcef-natives-") && it.extension == "jar" }
-            ?.filter { it.length() > 100L * 1024 * 1024 }
-            ?.maxByOrNull { it.length() }
+        // The cache archive can restore with an extra directory level (the
+        // observable state on CI is "the cache dir holds one directory, not the
+        // jar"), so look a few levels down before giving up.
+        val restored = jar.parentFile.walkTopDown()
+            .maxDepth(4)
+            .filter { it.isFile && it.name.startsWith("jcef-natives-") && it.extension == "jar" }
+            .filter { it.length() > 100L * 1024 * 1024 }
+            .maxByOrNull { it.length() }
         if (restored != null) {
-            logger.lifecycle("jcef: reusing cached ${restored.name} (${restored.length() / (1024 * 1024)} MB)")
+            logger.lifecycle(
+                "jcef: reusing cached ${restored.name} (${restored.length() / (1024 * 1024)} MB) " +
+                    "from ${restored.parentFile}",
+            )
             jar.parentFile.mkdirs()
             // kotlin.io: `java.nio` is shadowed by the `java` extension inside a
             // Gradle Kotlin DSL script.
             restored.copyTo(jar, overwrite = true)
             return@doLast
         }
-        logger.lifecycle("jcef: cache dir ${jar.parentFile} holds ${jar.parentFile.list()?.size ?: 0} entry(ies)")
+        logger.lifecycle(
+            "jcef: cache dir ${jar.parentFile} holds " +
+                jar.parentFile.walkTopDown().maxDepth(4).filter { it.isFile }.joinToString(", ", limit = 12) { it.name },
+        )
         jar.parentFile.mkdirs()
         val url = URI.create(
             "https://repo1.maven.org/maven2/me/friwi/jcef-natives-$jcefPlatform/$jcefNativesTag/" +
