@@ -2,32 +2,42 @@ package com.openminis.app.ui.sandbox
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.openminis.desktop.dock.DockController
+import com.openminis.desktop.dock.DockOpenedNotice
+import com.openminis.desktop.dock.DockTab
+import kotlinx.coroutines.delay
+import java.io.File
 
 /**
  * Desktop stand-ins for the PRoot/sandbox screens in
  * `com.openminis.app.ui.sandbox`.
  *
- * The Windows build has no PRoot kernel, no rootfs image and no container
- * DNS resolver, so these screens state that the feature is Android-only
- * instead of pretending to manage a container. The call sites in
- * AppNavigation (rootfs management, container DNS, mirror catalog,
- * container file browser/preview) keep their signatures so the navigation
- * graph is unchanged.
+ * Two rules govern this file since v0.7.0 (decision #2 of
+ * `docs/DESKTOP-SHELL.md`):
+ *
+ *  1. **No Rootfs entry.** The Windows build has no PRoot kernel, no rootfs image
+ *     and no container DNS resolver, so [RootfsManagementScreen] is nothing but
+ *     the "Android-only" notice: no "Browse files" button, no mirror chooser, no
+ *     link into the container. The route itself survives because
+ *     `AppNavigation` (compiled verbatim) still registers it — a deep link or an
+ *     upstream row lands on the notice and nothing else.
+ *  2. **File browsing is the dock's 文件 tab.** [FileBrowserScreen] and
+ *     [FilePreviewScreen] used to be a full screen and a dialog destination; they
+ *     now point the dock at the requested directory/file and pop themselves,
+ *     leaving only a compact notice if the pop cannot happen.
  */
 
 /** One mirror category shown on the rootfs screen (upstream `MirrorCatalog`). */
@@ -51,12 +61,16 @@ object MirrorCatalog {
     fun categoryFromKey(key: String): Category? = categories.firstOrNull { it.key == key }
 }
 
+/**
+ * The pre-dock "Android only" panel: title, explanation, Back. No action button —
+ * a Rootfs screen on Windows must not offer a way into a container that is not
+ * there.
+ */
 @Composable
 private fun UnavailablePanel(
     title: String,
     body: String,
     onBack: () -> Unit,
-    extra: (@Composable () -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
@@ -71,16 +85,17 @@ private fun UnavailablePanel(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             textAlign = TextAlign.Center,
         )
-        if (extra != null) {
-            Spacer(Modifier.height(16.dp))
-            extra()
-        }
         Spacer(Modifier.height(20.dp))
         OutlinedButton(onClick = onBack) { Text("Back") }
     }
 }
 
-/** PRoot rootfs management — Android only. */
+/**
+ * PRoot rootfs management — Android only, and on the desktop it is *only* the
+ * notice. `onBrowseFiles` / `onMirrorCategoryClick` are kept because
+ * `AppNavigation` passes them; neither is offered as a button, so the desktop
+ * shell exposes no Rootfs entry anywhere.
+ */
 @Composable
 fun RootfsManagementScreen(
     onBack: () -> Unit,
@@ -89,17 +104,11 @@ fun RootfsManagementScreen(
 ) {
     UnavailablePanel(
         title = "Linux rootfs",
-        body = "The sandboxed Linux rootfs is an Android-only feature. " +
-            "On Windows, shell commands run in the host environment " +
-            "(Git Bash / WSL) configured under Settings \u2192 Shell.",
+        body = "The sandboxed Linux rootfs is an Android-only feature. On Windows, shell commands " +
+            "run in the host environment (PowerShell / Git Bash / WSL) configured under " +
+            "Settings → Shell. Files live in %LOCALAPPDATA%\\Minis — use the 文件 dock on the right.",
         onBack = onBack,
-    ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Spacer(Modifier.weight(1f))
-            TextButton(onClick = onBrowseFiles) { Text("Browse files") }
-            Spacer(Modifier.weight(1f))
-        }
-    }
+    )
 }
 
 /** Mirror selection detail — Android only. */
@@ -121,15 +130,19 @@ fun ContainerDnsScreen(onBack: () -> Unit) {
     UnavailablePanel(
         title = "Container DNS",
         body = "Container DNS overrides only apply to the Android PRoot sandbox. " +
-            "Use Settings \u2192 Network on Windows.",
+            "Use Settings → Network on Windows.",
         onBack = onBack,
     )
 }
 
 /**
- * Sandbox file browser. The desktop shell shares the host filesystem, so
- * there is nothing rootfs-relative to browse here — point the user at the
- * mounted folders instead.
+ * The sandbox file browser, docked.
+ *
+ * `AppNavigation` still passes the [FileBrowserViewModel] it built (rooted at the
+ * PRoot rootfs on Android, at the host tree here); the desktop reads its current
+ * directory, points the dock's 文件 tab at it and pops. Tapping a file inside the
+ * dock calls back into [onPreviewFile], so upstream's own preview route is what
+ * re-enters the dock — the contract is unchanged, only the surface is.
  */
 @Composable
 fun FileBrowserScreen(
@@ -137,24 +150,47 @@ fun FileBrowserScreen(
     onBack: () -> Unit,
     onPreviewFile: (FileItem) -> Unit = {},
 ) {
-    UnavailablePanel(
-        title = "Files",
-        body = "The container file browser reads the Android PRoot rootfs. " +
-            "On Windows use Shared Folders / mounted folders to reach files.",
+    LaunchedEffect(viewModel) {
+        val startDir = runCatching { viewModel.uiState.value.currentPath }
+            .getOrNull()
+            ?.takeIf { it.isNotBlank() }
+            ?.let { File(it) }
+            ?.takeIf { it.isDirectory }
+        DockController.openFiles(directory = startDir, onOpenFile = onPreviewFile)
+        delay(80)
+        runCatching { onBack() }
+    }
+    DockOpenedNotice(
+        tab = DockTab.FILES,
+        title = "文件浏览在右侧面板",
+        detail = "%LOCALAPPDATA%\\Minis 下的 workspace / attachments / shared / offloads / browser / skills / memory 都能在这里浏览。",
         onBack = onBack,
     )
 }
 
-/** File preview inside the sandbox — same reasoning as [FileBrowserScreen]. */
+/**
+ * File preview inside the sandbox — the 文件 tab's preview pane instead of a
+ * dialog destination (`Routes.FILE_PREVIEW` is a `dialog()` route upstream).
+ */
 @Composable
 fun FilePreviewScreen(
     item: FileItem,
     sessionId: String? = null,
     onBack: () -> Unit,
 ) {
-    UnavailablePanel(
+    LaunchedEffect(item) {
+        DockController.openFiles(
+            directory = item.file.parentFile,
+            file = item,
+            sessionId = sessionId,
+        )
+        delay(80)
+        runCatching { onBack() }
+    }
+    DockOpenedNotice(
+        tab = DockTab.FILES,
         title = item.name,
-        body = "Previewing sandbox files is not available on Windows builds.",
+        detail = "预览在右侧「文件」面板里打开。",
         onBack = onBack,
     )
 }

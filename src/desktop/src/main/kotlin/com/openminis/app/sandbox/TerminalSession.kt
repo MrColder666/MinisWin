@@ -6,6 +6,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -14,27 +15,36 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.CharBuffer
+import java.nio.charset.CharsetDecoder
 import java.util.concurrent.TimeUnit
 
 /**
- * The interactive shell behind the terminal screen.
+ * The interactive shell behind the dock's 终端 tab.
  *
- * Upstream forks `proot /bin/sh -l -i` onto a real PTY (`PtyBridge.forkExec`),
- * so the guest sees `isatty()` and termios echo/canonical/ISIG behaviour.
- * Windows has no `forkpty` available to the JVM and no PRoot, so this class
- * runs the host's own POSIX shell (Git for Windows' `bash.exe` / `sh.exe`) with
- * pipes and keeps the same public surface:
+ * Android forks `proot /bin/sh -l -i` onto a real PTY (`PtyBridge.forkExec`).
+ * Windows has no `forkpty` reachable from the JVM and no PRoot, so this class
+ * runs a *host* shell with pipes and keeps the same public surface:
  *
- *  - [outputBytes] carries raw bytes for the screen's emulator, exactly as
- *    before (a pipe delivers plain text, not ANSI redraws, because there is no
- *    terminal on the other end);
- *  - [sendText] / [sendRawBytes] write keystrokes to the shell's stdin;
- *  - [sendInterrupt] writes the `^C` byte — with a pipe there is no VINTR to
- *    raise SIGINT, so for a hung program [stop] is the working interrupt.
+ *  - the shell is **PowerShell** by default (`powershell.exe -NoLogo -NoProfile
+ *    -NoExit -Command -`, decision #2 of `docs/DESKTOP-SHELL.md`): it reads the
+ *    lines written to its stdin and executes them in one runspace, so `cd`, `$x`
+ *    and functions survive between commands. `MINIS_SHELL` overrides it, and
+ *    Git for Windows' `bash`/`sh` is the fallback when no PowerShell exists;
+ *  - [transcript] is what the dock console displays: UTF-8 decoded, ANSI escape
+ *    sequences stripped, `\r\n` normalised, bounded. It survives switching dock
+ *    tabs because it lives here, not in the composable;
+ *  - [outputBytes] still carries the raw bytes (kept for API parity with the
+ *    Android screen's emulator);
+ *  - [sendText] / [sendRawBytes] write to the shell's stdin, [sendLine] also
+ *    echoes the typed line into the transcript (a pipe never echoes back);
+ *  - **Ctrl+C**: a pipe has no termios VINTR, so there is no SIGINT to raise.
+ *    [interrupt] says so in the transcript and restarts the shell — that is the
+ *    only thing that reliably stops a hung native command here.
  *
- * This is a real shell process, not a stub: a command typed here runs and its
- * output comes back. What it does not have is PTY line editing and prompt
- * redraw, which is stated here rather than faked.
+ * Pipes mean no PTY line editing and no prompt redraw; that is stated rather
+ * than faked.
  */
 class TerminalSession(private val context: Context) {
 
@@ -44,8 +54,31 @@ class TerminalSession(private val context: Context) {
 
         private const val TAG = "TerminalSession"
 
-        /** `MINIS_SHELL`, then the shells a Windows install is likely to have. */
-        private fun pickShell(): String? = listOfNotNull(
+        /** Transcript cap, in characters. Older output scrolls away. */
+        private const val MAX_TRANSCRIPT_CHARS = 200_000
+
+        private data class ShellSpec(val command: List<String>, val label: String)
+
+        /** `powershell.exe -NoLogo -NoProfile -NoExit -Command -` (the documented shape). */
+        private fun powerShellSpec(exe: String): ShellSpec = ShellSpec(
+            listOf(exe, "-NoLogo", "-NoProfile", "-NoExit", "-Command", "-"),
+            "PowerShell ($exe)",
+        )
+
+        private fun powerShellCandidates(): List<String> {
+            val root = System.getenv("SystemRoot") ?: System.getenv("windir") ?: "C:\\Windows"
+            return listOf(
+                File(root, "System32\\WindowsPowerShell\\v1.0\\powershell.exe").absolutePath,
+                "powershell.exe",
+                "pwsh.exe",
+            )
+        }
+
+        /**
+         * Linux/CI has no Windows at all; the POSIX shells keep the class usable
+         * (and let the desktop build's own tests run on a Linux box).
+         */
+        private fun posixCandidates(): List<String> = listOfNotNull(
             System.getenv("MINIS_SHELL")?.takeIf { it.isNotBlank() },
             "/bin/sh",
             "/usr/bin/sh",
@@ -54,7 +87,9 @@ class TerminalSession(private val context: Context) {
             "C:\\Program Files\\Git\\bin\\bash.exe",
             "C:\\Program Files\\Git\\usr\\bin\\sh.exe",
             "C:\\Windows\\System32\\bash.exe",
-        ).firstOrNull { candidate ->
+        )
+
+        private fun executableExists(candidate: String): Boolean =
             if (candidate.contains('/') || candidate.contains('\\')) {
                 File(candidate).let { it.isFile && it.canExecute() }
             } else {
@@ -64,6 +99,23 @@ class TerminalSession(private val context: Context) {
                         .waitFor(2, TimeUnit.SECONDS)
                 }.getOrDefault(false)
             }
+
+        /** The shell this session will run, or null when none is installed. */
+        private fun pickShell(): ShellSpec? {
+            System.getenv("MINIS_SHELL")?.takeIf { it.isNotBlank() }?.let { override ->
+                return ShellSpec(listOf(override, "-i"), override)
+            }
+            powerShellCandidates().firstOrNull { candidate ->
+                // powershell.exe takes no `-c exit 0` probe reliably; a bundled
+                // absolute path is checkable, the bare names go through PATH.
+                if (candidate.contains('\\') || candidate.contains('/')) {
+                    File(candidate).isFile
+                } else {
+                    executableExists(candidate)
+                }
+            }?.let { return powerShellSpec(it) }
+            return posixCandidates().firstOrNull { executableExists(it) }
+                ?.let { ShellSpec(listOf(it, "-i"), it) }
         }
     }
 
@@ -72,55 +124,77 @@ class TerminalSession(private val context: Context) {
     private val _state = MutableStateFlow(State.IDLE)
     val state: StateFlow<State> = _state.asStateFlow()
 
-    /** Raw shell output bytes — feed straight into the screen's emulator. */
+    /** Raw shell output bytes — API parity with the Android screen's emulator. */
     private val _outputBytes = MutableSharedFlow<ByteArray>(
         extraBufferCapacity = 64,
-        onBufferOverflow = kotlinx.coroutines.channels.BufferOverflow.DROP_OLDEST,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST,
     )
     val outputBytes: SharedFlow<ByteArray> = _outputBytes.asSharedFlow()
 
-    /** Bumped on every [clearOutput] so the UI can wipe emulator state. */
+    /** Display text: UTF-8, ANSI-free, what the dock console renders. */
+    private val _transcript = MutableStateFlow("")
+    val transcript: StateFlow<String> = _transcript.asStateFlow()
+
+    /** Bumped on every [clearOutput] so the UI can wipe its scroll position too. */
     private val _clearVersion = MutableStateFlow(0)
     val clearVersion: StateFlow<Int> = _clearVersion.asStateFlow()
+
+    /** The shell label shown in the console header (`PowerShell (…)`). */
+    @Volatile
+    var shellLabel: String = "shell"
+        private set
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var process: Process? = null
     private var readerJob: Job? = null
+
+    @Volatile
     private var sessionId: String? = null
 
-    @Volatile private var cols: Int = DEFAULT_COLS
-    @Volatile private var rows: Int = DEFAULT_ROWS
+    @Volatile
+    private var cols: Int = DEFAULT_COLS
+
+    @Volatile
+    private var rows: Int = DEFAULT_ROWS
+
+    private val decoder: CharsetDecoder = Charsets.UTF_8.newDecoder()
+    private val stripper = AnsiStripper()
+    private val transcriptLock = Any()
 
     val isRunning: Boolean get() = _state.value == State.RUNNING
 
     /** Start the shell. [initialCols]/[initialRows] are kept for API parity. */
     fun start(sessionId: String? = null, initialCols: Int = DEFAULT_COLS, initialRows: Int = DEFAULT_ROWS) {
         if (_state.value == State.RUNNING) return
-        this.sessionId = sessionId
+        this.sessionId = sessionId ?: this.sessionId
         cols = initialCols
         rows = initialRows
         _state.value = State.BOOTING
 
-        val shell = pickShell()
-        if (shell == null) {
+        val spec = pickShell()
+        if (spec == null) {
             _state.value = State.STOPPED
-            emit("[Minis] No POSIX shell found (sh/bash). Install Git for Windows or set MINIS_SHELL.\r\n")
+            emitLine("[Minis] 没有找到可用的 shell（powershell.exe / pwsh / sh / bash）。安装 PowerShell，或设置 MINIS_SHELL。")
             return
         }
+        shellLabel = spec.label
         val started = runCatching {
-            ProcessBuilder(shell, "-i")
+            ProcessBuilder(spec.command)
                 .directory(workingDirectory())
                 .redirectErrorStream(true)
                 .start()
         }.getOrElse { e ->
             _state.value = State.STOPPED
-            emit("[Minis] Could not start $shell: ${e.message}\r\n")
+            emitLine("[Minis] 无法启动 ${spec.label}: ${e.message}")
             return
         }
         process = started
         _state.value = State.RUNNING
-        android.util.Log.i(TAG, "shell started: $shell (session=${sessionId ?: "<global>"})")
+        android.util.Log.i(TAG, "shell started: ${spec.label} (session=${this.sessionId ?: "<global>"})")
+        emitLine("[Minis] ${spec.label} · ${workingDirectory().absolutePath}")
 
+        decoder.reset()
+        stripper.reset()
         readerJob = scope.launch {
             val buffer = ByteArray(8192)
             val input = started.inputStream
@@ -132,10 +206,21 @@ class TerminalSession(private val context: Context) {
                 }
                 if (read <= 0) break
                 _outputBytes.tryEmit(buffer.copyOf(read))
+                appendDecoded(buffer, read)
             }
             val code = runCatching { started.waitFor() }.getOrDefault(-1)
             if (_state.value != State.STOPPED) _state.value = State.STOPPED
-            emit("\r\n[Minis] shell exited with code $code\r\n")
+            emitLine("[Minis] shell exited with code $code")
+        }
+    }
+
+    /** Incremental UTF-8 decode → ANSI strip → transcript. */
+    private fun appendDecoded(buffer: ByteArray, length: Int) {
+        runCatching {
+            val chars = CharBuffer.allocate(length + 8)
+            decoder.decode(ByteBuffer.wrap(buffer, 0, length), chars, false)
+            chars.flip()
+            if (chars.hasRemaining()) append(replace(stripper.feed(chars.toString())))
         }
     }
 
@@ -155,6 +240,21 @@ class TerminalSession(private val context: Context) {
     fun sendText(text: String) {
         if (text.isEmpty()) return
         sendRawBytes(normalizeLineEndings(text).toByteArray(Charsets.UTF_8))
+    }
+
+    /**
+     * Type one command: echo it (a pipe does not echo), then write it plus the
+     * line break PowerShell waits for.
+     */
+    fun sendLine(line: String) {
+        append("PS> $line\n")
+        sendText(line.trimEnd('\r', '\n'))
+        sendRawBytes(byteArrayOf('\r'.code.toByte(), '\n'.code.toByte()))
+    }
+
+    /** Append console text that is not shell output (banners, echoes, Ctrl+C). */
+    fun note(text: String) {
+        append(if (text.endsWith('\n')) text else "$text\n")
     }
 
     private fun normalizeLineEndings(text: String): String {
@@ -183,10 +283,28 @@ class TerminalSession(private val context: Context) {
 
     /**
      * Write `^C` to the shell. A pipe has no termios VINTR, so a program that
-     * ignores stdin keeps running — [stop] is the reliable interrupt here.
+     * ignores stdin keeps running — [interrupt] is what the console's Ctrl+C does.
      */
     fun sendInterrupt() {
         sendRawBytes(byteArrayOf(0x03))
+    }
+
+    /**
+     * Ctrl+C as the dock console implements it: says what happened, then restarts
+     * the shell. Nothing is left half-dead, and no zombie `powershell.exe` keeps
+     * the pipe open.
+     */
+    fun interrupt() {
+        note("[Minis] ^C — 管道没有 SIGINT，已终止当前进程并重启 ${shellLabel}")
+        restart(keepTranscript = true)
+    }
+
+    /** Restart the shell, optionally wiping the transcript first. */
+    fun restart(keepTranscript: Boolean = true) {
+        val id = sessionId
+        stop()
+        if (!keepTranscript) clearOutput()
+        start(id, cols, rows)
     }
 
     /** Remember the geometry. A pipe has no window size to report to the child. */
@@ -209,9 +327,10 @@ class TerminalSession(private val context: Context) {
         if (_state.value != State.STOPPED) _state.value = State.STOPPED
     }
 
-    /** Ask the UI to wipe the emulator. No bytes are written. */
+    /** Wipe the display. No bytes are written to the shell. */
     fun clearOutput() {
         _clearVersion.value = _clearVersion.value + 1
+        synchronized(transcriptLock) { _transcript.value = "" }
     }
 
     /** Commands start where the agent's shells do: the shared workspace. */
@@ -220,7 +339,120 @@ class TerminalSession(private val context: Context) {
         if (dir.isDirectory) dir else File(System.getProperty("user.dir") ?: ".")
     }.getOrDefault(File(System.getProperty("user.dir") ?: "."))
 
-    private fun emit(text: String) {
-        _outputBytes.tryEmit(text.toByteArray(Charsets.UTF_8))
+    private fun append(text: String) {
+        if (text.isEmpty()) return
+        synchronized(transcriptLock) {
+            val current = _transcript.value
+            val merged = current + text
+            _transcript.value = if (merged.length > MAX_TRANSCRIPT_CHARS) {
+                merged.substring(merged.length - MAX_TRANSCRIPT_CHARS)
+            } else {
+                merged
+            }
+        }
+    }
+
+    private fun emitLine(text: String) = append("$text\n")
+
+    private fun replace(text: String): String {
+        if ('\r' !in text) return text
+        val sb = StringBuilder(text.length)
+        var i = 0
+        while (i < text.length) {
+            val c = text[i]
+            if (c == '\r') {
+                if (i + 1 < text.length && text[i + 1] == '\n') {
+                    sb.append('\n')
+                    i += 2
+                    continue
+                }
+                if (i == text.length - 1) {
+                    // Trailing CR: the rest of the line is coming in the next chunk.
+                    sb.append('\n')
+                    i++
+                    continue
+                }
+            }
+            sb.append(c)
+            i++
+        }
+        return sb.toString()
+    }
+}
+
+/**
+ * Strips the ANSI escape sequences a real terminal would interpret, keeping the
+ * printable text. Stateful on purpose: an escape sequence can be split across
+ * two reads, so an incomplete tail is carried into the next [feed].
+ */
+internal class AnsiStripper {
+
+    private val carry = StringBuilder()
+
+    fun reset() {
+        carry.setLength(0)
+    }
+
+    fun feed(chunk: String): String {
+        if (chunk.isEmpty() && carry.isEmpty()) return ""
+        val input = if (carry.isEmpty()) chunk else carry.toString() + chunk
+        carry.setLength(0)
+        val out = StringBuilder(input.length)
+        var i = 0
+        while (i < input.length) {
+            val c = input[i]
+            if (c != '\u001b') {
+                out.append(c)
+                i++
+                continue
+            }
+            if (i + 1 >= input.length) {
+                carry.append(input, i, input.length)
+                break
+            }
+            when (val kind = input[i + 1]) {
+                '[' -> {
+                    // CSI … final byte in 0x40..0x7E
+                    var j = i + 2
+                    while (j < input.length && input[j].code !in 0x40..0x7E) j++
+                    if (j >= input.length) {
+                        carry.append(input, i, input.length)
+                        i = input.length
+                    } else {
+                        i = j + 1
+                    }
+                }
+                ']' -> {
+                    // OSC … terminated by BEL or ESC \
+                    var j = i + 2
+                    var end = -1
+                    while (j < input.length) {
+                        if (input[j] == '\u0007') {
+                            end = j + 1
+                            break
+                        }
+                        if (input[j] == '\u001b' && j + 1 < input.length && input[j + 1] == '\\') {
+                            end = j + 2
+                            break
+                        }
+                        j++
+                    }
+                    if (end < 0) {
+                        carry.append(input, i, input.length)
+                        i = input.length
+                    } else {
+                        i = end
+                    }
+                }
+                else -> {
+                    // Two-character escape (ESC ( B, ESC =, …). Skip the pair;
+                    // charset designators carry a third byte, which is harmless
+                    // to drop only when it is punctuation like '(' or ')'.
+                    i += if (kind == '(' || kind == ')' || kind == '#' || kind == '%') 3 else 2
+                    if (i > input.length) i = input.length
+                }
+            }
+        }
+        return out.toString()
     }
 }

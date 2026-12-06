@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.openminis.app.logging.AppLogger
+import com.openminis.desktop.dock.DockController
 import com.openminis.desktop.web.CefRuntime
 import com.openminis.desktop.web.CefSwingHost
 import com.openminis.desktop.web.CefDetachedBrowser
@@ -369,6 +370,38 @@ private fun PreviewFallback(
     }
 }
 
+/**
+ * The dock's preview surface (浏览器 tab, preview mode).
+ *
+ * Same chrome and same browser as before, minus the fullscreen/collapse pair:
+ * in the dock the "sheet" and the "fullscreen screen" are the same thing, so
+ * only the close action is left.
+ */
+@Composable
+fun WebPreviewDockContent(
+    holder: WebViewHolder,
+    fallbackTitle: String = "",
+    onClose: () -> Unit,
+) {
+    PreviewScaffold(
+        holder = holder,
+        fallbackTitle = fallbackTitle,
+        onClose = onClose,
+        secondaryLabel = "",
+        secondaryIcon = Icons.Default.Refresh,
+        onSecondary = null,
+    )
+}
+
+/**
+ * Upstream's in-chat preview sheet, docked.
+ *
+ * `ChatScreen` still calls this every time a page/HTML file is previewed; the
+ * desktop stand-in asks the dock to show the *same* holder and composes nothing
+ * (a notice here would be drawn on top of the chat, which is exactly what a
+ * dialog did before and what decision #2 removes). The close button in the dock
+ * calls back into [onDismiss], so the chat's own state clears as before.
+ */
 @Composable
 fun WebPreviewBottomSheet(
     holder: WebViewHolder,
@@ -377,23 +410,17 @@ fun WebPreviewBottomSheet(
     fallbackTitle: String = "",
     pinSessionId: String? = null,
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(modifier = Modifier.fillMaxWidth(0.86f).fillMaxHeight(0.72f), tonalElevation = 3.dp) {
-            PreviewScaffold(
-                holder = holder,
-                fallbackTitle = fallbackTitle,
-                onClose = onDismiss,
-                secondaryLabel = "Fullscreen",
-                secondaryIcon = Icons.Default.Fullscreen,
-                onSecondary = onExpandFullscreen,
-            )
-        }
+    LaunchedEffect(holder) {
+        DockController.openPreview(holder, fallbackTitle, onClose = onDismiss)
     }
+    // Fullscreen has no meaning in the dock: onExpandFullscreen is intentionally unused.
 }
 
+/**
+ * Upstream's "expanded" preview, docked: a second request for the same holder —
+ * the page is already mounted in the browser tab, so this only makes sure the
+ * dock is showing it (e.g. after the user closed the panel).
+ */
 @Composable
 fun WebPreviewFullscreenScreen(
     holder: WebViewHolder,
@@ -401,19 +428,8 @@ fun WebPreviewFullscreenScreen(
     onCollapseToSheet: () -> Unit,
     onDismiss: () -> Unit,
 ) {
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(modifier = Modifier.fillMaxSize(), tonalElevation = 3.dp) {
-            PreviewScaffold(
-                holder = holder,
-                fallbackTitle = fallbackTitle,
-                onClose = onDismiss,
-                secondaryLabel = "Collapse",
-                secondaryIcon = Icons.Default.FullscreenExit,
-                onSecondary = onCollapseToSheet,
-            )
-        }
+    LaunchedEffect(holder) {
+        DockController.openPreview(holder, fallbackTitle, onClose = onDismiss)
     }
+    // Collapsing back to a "sheet" is a no-op: the dock is the one surface.
 }

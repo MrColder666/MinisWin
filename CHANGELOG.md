@@ -1,5 +1,53 @@
 # Changelog
 
+## [v0.7.0] — 2026-12-06
+
+终端 / 浏览器 / 文件预览不再弹窗：右侧 dock 面板接管（决策 #2），Rootfs 入口在桌面端删除。
+
+### 新增
+- **右侧 dock 面板 `com.openminis.desktop.dock`**：窗口布局变成 `[ AppNavigation | dock ]`
+  的兄弟列（`Main.kt` 的 `DesktopShell`），不是浮层——打开终端时聊天区变窄而不是被盖住。
+  - `DockController`（object）：`StateFlow<DockState>`（可见 / 当前 tab / 宽度比例 / 是否收起）
+    + 每个 tab 的请求对象；`open(tab)`、`toggle(tab)`、`close()`、`openTerminal/openBrowser/
+    openPreview/openFiles`，以及 `consumeInitCommand()` / `closePreview()` / `closePanel()`。
+  - `DockPanel`：Material3 tab row（终端 / 浏览器 / 文件）、左侧 6 dp 拖拽条调整宽度
+    （22%–68%，默认 42%，按窗口宽度算比例）、chevron 收起到 46 dp 图标条、✕ 关闭；
+    宽度与最后使用的 tab 记在 `%LOCALAPPDATA%\Minis\config\dock.txt`，重启后仍在。
+- **终端 tab = 真 PowerShell 控制台**：`TerminalSession` 默认启动
+  `powershell.exe -NoLogo -NoProfile -NoExit -Command -`（`MINIS_SHELL` 可覆盖，找不到 PowerShell
+  才退回 Git Bash/sh），stdin/stdout 管道；同一个 runspace 存活，所以 `cd`、变量、函数跨命令保留。
+  新增 `transcript: StateFlow<String>`（UTF-8 增量解码 + ANSI 转义剥离 + `\r\n` 归一 + 20 万字符上限，
+  切换 tab 不丢）、`sendLine()`（管道不回显，由界面回显 `PS> …`）、`restart()`、`interrupt()`；
+  控制台按钮：`Ctrl+C`（管道无 SIGINT → 说明后重启）、`清屏`、`新会话`。
+- **浏览器 tab = 同一个 Chromium**：复用 `CefTabs` / `CefBrowserSurface` / `BrowserTabPool`，
+  标签页、地址栏、前进后退刷新、下载/历史/设置都变成面板内的 inline 面板（不再是 Dialog）。
+- **文件 tab = `%LOCALAPPDATA%\Minis` 浏览器 + 就地预览**：workspace / attachments / shared /
+  offloads / browser / skills / memory / downloads 一键切换，文本与图片用上游现成的
+  `TextPreview` / `ImagePreview`，HTML 用同一个内嵌 Chromium。
+
+### 变更
+- 上游那四个占位屏全部改成「请求 dock + 紧凑提示卡（已在右侧打开）+ 自动返回」：
+  `TerminalScreen`（Routes.TERMINAL）、`FileBrowserScreen`（Routes.FILE_BROWSER / CHAT_FILES）、
+  `FilePreviewScreen`（Routes.FILE_PREVIEW，原来是 `dialog()` 路由）、
+  `WebPreviewBottomSheet` / `WebPreviewFullscreenScreen`（网页预览，改为在 dock 的浏览器 tab 里打开，
+  关闭时回调上游的 `onDismiss`）。签名一律保持上游原样。
+- **`BrowserSheet` 换成桌面替身**：上游 `ui/browser/BrowserSheet.kt`（ModalBottomSheet）不再按原样编译
+  （已从 `port/upstream-files.txt` 移除，理由写在该文件末尾）。`BrowserDesktop.kt` 提供同包同名同签名的
+  `BrowserSheet(tabPool, onDismiss)`，把聊天自己的 `BrowserTabPool` 交给 dock 的浏览器 tab 并关掉上游的
+  sheet 状态。`BrowserDownloadsSheet` / `BrowserHistorySheet` / `BrowserSettingsSheet` 同样改为 dock 请求。
+- **Rootfs 入口删除**：`RootfsManagementScreen` 只剩「Android-only」说明，原来的「浏览文件」按钮
+  和镜像列表一并去掉（`onBrowseFiles` / `onMirrorCategoryClick` 参数保留，只为 `AppNavigation` 编译）；
+  `MirrorCategoryDetailScreen` / `ContainerDnsScreen` 也只是说明。桌面端不再有任何 Rootfs 按钮。
+- 版本 0.6.0 → **0.7.0**（`build.gradle.kts` 的 `version` / `packageVersion`、
+  `BuildConfig.VERSION_NAME` / `VERSION_CODE = 700`）。
+
+### 说明 / 限制
+- 管道没有 PTY：没有行编辑、没有提示符重绘；`Ctrl+C` 只能重启 PowerShell（界面上写明了）。
+- 上游「设置 → 存储」里仍有一行 `storage_overview_shell` 指向 `Routes.ROOTFS_MANAGEMENT`
+  （`SettingsScreen.kt` / `StorageManagementScreen.kt` 在 `port/upstream-files.txt` 里按原样编译，
+  本轮不可改）；它落到的是上面那个纯说明页，不会打开任何 Rootfs 功能。
+
+
 ## [v0.6.0] — 2026-12-06
 
 内置浏览器补齐里程碑 M4 + M5：`minis://` 真的能被浏览器打开，历史真的会被记录，

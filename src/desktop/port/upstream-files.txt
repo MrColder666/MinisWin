@@ -580,7 +580,6 @@ com/openminis/app/speech/correction/VoiceCorrectionDb.kt
 com/openminis/app/speech/correction/VoiceCorrectionDiff.kt
 com/openminis/app/speech/correction/VoiceCorrectionEngine.kt
 com/openminis/app/speech/correction/VoiceCorrectionRecorder.kt
-com/openminis/app/ui/browser/BrowserSheet.kt
 com/openminis/app/ui/sandbox/FileBrowserViewModel.kt
 com/openminis/app/util/EncryptedPrefsFactory.kt
 com/openminis/app/debug/HeadlessChatRunner.kt
@@ -591,3 +590,13 @@ com/openminis/app/ui/sandbox/FileBrowserDeletePolicy.kt
 com/openminis/app/ui/browser/BrowserExternalSchemeHandler.kt
 com/openminis/app/notification/BackgroundTurnOutcome.kt
 com/openminis/app/data/db/DatabaseVersionGuard.kt
+
+# -- Replaced by desktop stand-ins (v0.7.0) -----------------------------------
+# com/openminis/app/ui/browser/BrowserSheet.kt  ->  not compiled.
+#   Upstream's file is a ModalBottomSheet over the chat; decision #2 of
+#   docs/DESKTOP-SHELL.md puts the browser in the right-hand dock instead.
+#   src/desktop/.../app/ui/browser/BrowserDesktop.kt declares the same
+#   package + `fun BrowserSheet(tabPool, onDismiss)` and forwards to
+#   com.openminis.desktop.dock.DockController, so ChatScreen /
+#   SessionListScreen compile unchanged. Same package/name/signature,
+#   documented in CHANGELOG v0.7.0 and docs/DESKTOP-DOCK.md.

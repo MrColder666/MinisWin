@@ -1,6 +1,13 @@
 package com.openminis.desktop
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -12,12 +19,19 @@ import com.openminis.app.ui.navigation.AppNavigation
 import com.openminis.app.ui.theme.MinisTheme
 import com.openminis.desktop.web.CefBrowserEngine
 import com.openminis.desktop.platform.ComputerUse
+import com.openminis.desktop.dock.DockPanel
 import com.openminis.desktop.platform.FilePickers
 
 /**
  * The Windows app: the upstream navigation graph, rendered by Compose
  * Multiplatform. Every screen is upstream's own code — this file only opens
  * the window and hands the app-level repositories to the graph.
+ *
+ * The window body is `[ AppNavigation | dock ]` in one `Row` (decision #2 of
+ * `docs/DESKTOP-SHELL.md`): the right-hand dock for 终端 / 浏览器 / 文件 is a
+ * sibling of the chat, so opening the console reflows the chat instead of
+ * covering it. `DockPanel` collapses to a 46 dp icon strip and remembers its
+ * width, so the split is the user's to set and it survives a restart.
  */
 fun main() {
     // Upstream picks files through SAF; on the desktop this installs the
@@ -55,13 +69,33 @@ private fun runApp() = application {
                 runCatching { com.openminis.app.data.UpdateAutoChecker.install(MinisApp) }
                     .onFailure { AppLogger.warning("Desktop", "auto update check not installed: ${it.message}") }
             }
-            AppNavigation(
-                chatRepository = MinisApp.chatRepository,
-                providerRepository = MinisApp.providerRepository,
-                skillRepository = MinisApp.skillRepository,
-                mcpRepository = MinisApp.mcpRepository,
-                memoryRepository = MinisApp.memoryRepository,
-            )
+            DesktopShell()
+        }
+    }
+}
+
+/**
+ * The shell: upstream's navigation graph and the dock, side by side.
+ *
+ * `BoxWithConstraints` is what the dock's drag handle needs — the width is a
+ * fraction of the window, so the same 42 % works on a 1280×800 laptop and on a
+ * 2560×1440 monitor.
+ */
+@Composable
+private fun DesktopShell() {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val windowWidth = maxWidth
+        Row(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                AppNavigation(
+                    chatRepository = MinisApp.chatRepository,
+                    providerRepository = MinisApp.providerRepository,
+                    skillRepository = MinisApp.skillRepository,
+                    mcpRepository = MinisApp.mcpRepository,
+                    memoryRepository = MinisApp.memoryRepository,
+                )
+            }
+            DockPanel(containerWidth = windowWidth)
         }
     }
 }

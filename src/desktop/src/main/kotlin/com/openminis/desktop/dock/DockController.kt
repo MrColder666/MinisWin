@@ -1,0 +1,279 @@
+package com.openminis.desktop.dock
+
+import com.openminis.app.browser.BrowserHistoryStore
+import com.openminis.app.browser.BrowserTabPool
+import com.openminis.app.sandbox.TerminalSession
+import com.openminis.app.ui.preview.WebViewHolder
+import com.openminis.app.ui.sandbox.FileItem
+import com.openminis.desktop.platform.AppPaths
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.io.File
+
+/**
+ * The three surfaces the desktop shell docks on the right.
+ *
+ * Decision #2 of `docs/DESKTOP-SHELL.md`: 终端 / 浏览器 / 文件预览 are a
+ * persistent right-hand dock, never a modal. Everything that used to pop a
+ * dialog or take over the window (upstream `TerminalScreen`, the browser sheet,
+ * `WebPreviewBottomSheet`/`WebPreviewFullscreenScreen`, the sandbox file browser
+ * and file preview) now calls into [DockController] and renders a small
+ * "opened on the right" notice instead.
+ */
+enum class DockTab(val label: String) {
+    TERMINAL("终端"),
+    BROWSER("浏览器"),
+    FILES("文件"),
+}
+
+/**
+ * Which inline panel the browser tab shows above the page. Downloads / history /
+ * browser settings used to be separate dialogs; in the dock they are panels of
+ * the browser tab, so no modal is needed for them either.
+ */
+enum class BrowserPanel { NONE, DOWNLOADS, HISTORY, SETTINGS }
+
+/** Persisted + transient state of the dock. */
+data class DockState(
+    val visible: Boolean = false,
+    val tab: DockTab = DockTab.FILES,
+    /** Width as a fraction of the window width; the drag handle edits this. */
+    val widthFraction: Float = DockController.DEFAULT_WIDTH_FRACTION,
+    /** Narrow strip: icons only, the panel body is not composed. */
+    val collapsed: Boolean = false,
+)
+
+/** A terminal request: which shell session the 终端 tab should show. */
+data class TerminalTarget(
+    val session: TerminalSession? = null,
+    val initCommand: String? = null,
+    val sessionId: String? = null,
+    /** Bumped per request so the tab re-sends `initCommand` for a new request. */
+    val seq: Long = 0L,
+)
+
+/** A browser request: which tab pool (and optionally which panel) to show. */
+data class BrowserTarget(
+    val pool: BrowserTabPool? = null,
+    val url: String? = null,
+    val panel: BrowserPanel = BrowserPanel.NONE,
+    val historyStore: BrowserHistoryStore? = null,
+    /** Upstream's `onNavigate` for a history row; the dock loads it in its own tab when absent. */
+    val onNavigate: ((String) -> Unit)? = null,
+    /** Upstream's dismiss handler — called when the user closes the dock browser. */
+    val onClose: (() -> Unit)? = null,
+    val seq: Long = 0L,
+)
+
+/** A web-preview request (`WebPreviewBottomSheet` / fullscreen), hosted by the 浏览器 tab. */
+data class PreviewTarget(
+    val holder: WebViewHolder,
+    val title: String = "",
+    val onClose: (() -> Unit)? = null,
+    val seq: Long = 0L,
+)
+
+/** A file request: a directory to browse and/or a file to preview in the 文件 tab. */
+data class FilesTarget(
+    val directory: File? = null,
+    val file: FileItem? = null,
+    val sessionId: String? = null,
+    /** Upstream `onPreviewFile`; the dock calls it and lets the caller's route re-enter. */
+    val onOpenFile: ((FileItem) -> Unit)? = null,
+    val seq: Long = 0L,
+)
+
+/**
+ * Single source of truth for the dock: visibility, active tab, width, and what
+ * each tab is currently showing.
+ *
+ * It is an `object` because the callers are upstream composables that receive no
+ * handle to the shell (`TerminalScreen`, `FilePreviewScreen`, …), and because the
+ * dock outlives the screens that open it: closing a route must not close the
+ * console or the page.
+ */
+object DockController {
+
+    const val MIN_WIDTH_FRACTION = 0.22f
+    const val MAX_WIDTH_FRACTION = 0.68f
+    const val DEFAULT_WIDTH_FRACTION = 0.42f
+
+    /** Icons-only strip width. */
+    const val COLLAPSED_WIDTH_DP = 46
+
+    private val _state = MutableStateFlow(load())
+    val state: StateFlow<DockState> = _state.asStateFlow()
+
+    private val _terminal = MutableStateFlow<TerminalTarget?>(null)
+    val terminalTarget: StateFlow<TerminalTarget?> = _terminal.asStateFlow()
+
+    private val _browser = MutableStateFlow<BrowserTarget?>(null)
+    val browserTarget: StateFlow<BrowserTarget?> = _browser.asStateFlow()
+
+    private val _preview = MutableStateFlow<PreviewTarget?>(null)
+    val previewTarget: StateFlow<PreviewTarget?> = _preview.asStateFlow()
+
+    private val _files = MutableStateFlow<FilesTarget?>(null)
+    val filesTarget: StateFlow<FilesTarget?> = _files.asStateFlow()
+
+    private var seq = 0L
+
+    /** Tabs in display order (the strip and the tab row both walk it). */
+    val visibleTabs: List<DockTab> get() = DockTab.entries
+
+    // -- Opening ---------------------------------------------------------------
+
+    /** 终端: attach a shell session (upstream creates one per route) and show it. */
+    fun openTerminal(
+        session: TerminalSession? = null,
+        initCommand: String? = null,
+        sessionId: String? = null,
+    ) {
+        _terminal.value = TerminalTarget(session, initCommand, sessionId, ++seq)
+        show(DockTab.TERMINAL)
+    }
+
+    /** 浏览器: show a tab pool (the same browsers `browser_use` drives). */
+    fun openBrowser(
+        pool: BrowserTabPool? = null,
+        url: String? = null,
+        panel: BrowserPanel = BrowserPanel.NONE,
+        historyStore: BrowserHistoryStore? = null,
+        onNavigate: ((String) -> Unit)? = null,
+        onClose: (() -> Unit)? = null,
+    ) {
+        if (url != null) {
+            // Opening a URL means the page area, not a panel.
+            _preview.value = null
+        }
+        _browser.value = BrowserTarget(
+            pool = pool,
+            url = url,
+            panel = panel,
+            historyStore = historyStore,
+            onNavigate = onNavigate,
+            onClose = onClose,
+            seq = ++seq,
+        )
+        show(DockTab.BROWSER)
+    }
+
+    /** 浏览器 in preview mode: an in-chat HTML page, same dock, same Chromium. */
+    fun openPreview(holder: WebViewHolder, title: String = "", onClose: (() -> Unit)? = null) {
+        _preview.value = PreviewTarget(holder, title, onClose, ++seq)
+        show(DockTab.BROWSER)
+    }
+
+    /** 文件: browse [directory] (default `%LOCALAPPDATA%\\Minis`) and/or preview [file]. */    fun openFiles(
+        directory: File? = null,
+        file: FileItem? = null,
+        sessionId: String? = null,
+        onOpenFile: ((FileItem) -> Unit)? = null,
+    ) {
+        _files.value = FilesTarget(directory, file, sessionId, onOpenFile, ++seq)
+        show(DockTab.FILES)
+    }
+
+    /** Show [tab], expanding a collapsed strip. */
+    fun open(tab: DockTab) = show(tab)
+
+    /**
+     * The 终端 tab typed the request's `initCommand`: drop it so a later revisit
+     * of the tab does not type the same command a second time.
+     */
+    fun consumeInitCommand() {
+        val current = _terminal.value ?: return
+        if (current.initCommand != null) _terminal.value = current.copy(initCommand = null)
+    }
+
+    private fun show(tab: DockTab) {
+        _state.value = _state.value.copy(visible = true, tab = tab, collapsed = false)
+        save()
+    }
+
+    /** Click on the tab's own icon: active tab closes, any other switches to it. */
+    fun toggle(tab: DockTab) {
+        val state = _state.value
+        if (state.visible && !state.collapsed && state.tab == tab) {
+            close()
+        } else {
+            show(tab)
+        }
+    }
+
+    /** Hide the panel. Sessions, tabs and pages stay alive for the next open. */
+    fun close() {
+        _state.value = _state.value.copy(visible = false)
+        save()
+    }
+
+    /** Close the dock and release the page/panel the upstream caller handed over. */
+    fun closeBrowser() {
+        val closing = _browser.value
+        _browser.value = null
+        closing?.onClose?.invoke()
+    }
+
+    /** The preview's own close button: tell upstream (it owns the holder) and clear. */
+    fun closePreview() {
+        val closing = _preview.value
+        _preview.value = null
+        closing?.onClose?.invoke()
+    }
+
+    /** Leaving a downloads/history/settings panel goes back to the page. */
+    fun closePanel() {
+        _browser.value = _browser.value?.copy(panel = BrowserPanel.NONE)
+    }
+
+    // -- Geometry --------------------------------------------------------------
+
+    fun setWidthFraction(fraction: Float) {
+        val clamped = fraction.coerceIn(MIN_WIDTH_FRACTION, MAX_WIDTH_FRACTION)
+        if (clamped == _state.value.widthFraction) return
+        _state.value = _state.value.copy(widthFraction = clamped)
+    }
+
+    fun toggleCollapsed() {
+        _state.value = _state.value.copy(collapsed = !_state.value.collapsed)
+        save()
+    }
+
+    /** Called once the drag ends: one write per gesture, not one per frame. */
+    fun persistWidth() = save()
+
+    // -- Persistence -----------------------------------------------------------
+
+    private val prefsFile: File get() = AppPaths.config.resolve("dock.txt")
+
+    private fun load(): DockState {
+        val defaults = DockState()
+        return runCatching {
+            val file = prefsFile
+            if (!file.isFile) return@runCatching defaults
+            var fraction = defaults.widthFraction
+            var tab = defaults.tab
+            file.readLines().forEach { line ->
+                val parts = line.split('=', limit = 2)
+                if (parts.size != 2) return@forEach
+                val key = parts[0].trim()
+                val value = parts[1].trim()
+                when (key) {
+                    "width" -> value.toFloatOrNull()?.let { fraction = it }
+                    "tab" -> DockTab.entries.firstOrNull { it.name == value }?.let { tab = it }
+                }
+            }
+            defaults.copy(widthFraction = fraction.coerceIn(MIN_WIDTH_FRACTION, MAX_WIDTH_FRACTION), tab = tab)
+        }.getOrDefault(defaults)
+    }
+
+    private fun save() {
+        runCatching {
+            val state = _state.value
+            val file = prefsFile
+            file.parentFile?.mkdirs()
+            file.writeText("width=${state.widthFraction}\ntab=${state.tab.name}\n")
+        }
+    }
+}
