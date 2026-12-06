@@ -272,6 +272,7 @@ val syncUpstream = tasks.register<Sync>("syncUpstream") {
             )
             val needed = listOf(
                 "import java.io.OutputStreamWriter",
+                "import java.io.FileOutputStream",
                 "import java.nio.charset.StandardCharsets",
             ).filter { !out.contains(it) }
             if (needed.isNotEmpty()) {
