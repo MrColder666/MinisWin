@@ -170,8 +170,14 @@ val syncUpstream = tasks.register<Sync>("syncUpstream") {
         // A human should never have to find this class of bug again.
         val vmCall = Regex("""\bviewModel\b(<[^<>()]*>)?\s*\(""")
 
+        // A file that declares its own `fun viewModel(…)` (debug/HeadlessChatRunner.kt
+        // has one) is talking to ITSELF, not to the lifecycle helper — its calls must
+        // not be rewritten. The whole file is skipped in that case.
+        val declaresOwnViewModel = Regex("""\bfun\s+viewModel\s*\(""")
+
         /** Rewrites every factory-less `viewModel(…)` call in [text]. */
         fun addVmFactory(text: String): String {
+            if (declaresOwnViewModel.containsMatchIn(text)) return text
             val out = StringBuilder()
             var last = 0
             for (m in vmCall.findAll(text)) {
@@ -216,6 +222,7 @@ val syncUpstream = tasks.register<Sync>("syncUpstream") {
             .filter { it.isFile && it.extension == "kt" }
             .forEach { file ->
                 val text = file.readText()
+                if (declaresOwnViewModel.containsMatchIn(text)) return@forEach
                 for (m in vmCall.findAll(text)) {
                     val lineStart = text.lastIndexOf('\n', m.range.first).let { if (it < 0) 0 else it + 1 }
                     val line = text.substring(lineStart, m.range.first).trim()
