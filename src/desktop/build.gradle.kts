@@ -200,7 +200,8 @@ val syncUpstream = tasks.register<Sync>("syncUpstream") {
                 out.append(text, last, m.range.last + 1).append(newArgs)
                 last = i - 1
             }
-            out.append(text, last, text.length).toString()
+            out.append(text, last, text.length)
+            return out.toString()
         }
 
         rewriteAll("viewmodel-no-factory") { text -> addVmFactory(text) }
