@@ -117,7 +117,12 @@ object Notifier {
     private val bannerSeq = AtomicLong()
 
     /** Sources: default pool, one collector each. */
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    /**
+     * The notification pump. v0.8.3: an unhandled failure here is no longer
+     * dropped after one stderr line — [CrashHandler]'s app-wide handler records
+     * it in `logs\crash-<date>.log`.
+     */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CrashHandler.handler("notifier"))
 
     /**
      * Delivery: one thread, so two notifications can never race two
