@@ -216,7 +216,7 @@ open class SQLiteDatabase internal constructor(
             append("DELETE FROM ").append(table)
             if (!whereClause.isNullOrBlank()) append(" WHERE ").append(whereClause)
         }
-        executeUpdateInternal(sql, whereArgs?.toTypedArray())
+        executeUpdateInternal(sql, whereArgs)
     }
 
     open fun compileStatement(sql: String): SQLiteStatement = SQLiteStatement(this, sql)
@@ -318,7 +318,7 @@ open class SQLiteDatabase internal constructor(
     }
 
     internal fun execSQLInternal(sql: String, bindArgs: Array<out Any?>? = null) =
-        execSQL(sql, bindArgs ?: emptyArray())
+        execSQL(sql, bindArgs ?: emptyArray<Any?>())
 
     internal fun executeUpdateInternal(sql: String, bindArgs: Array<out Any?>?): Int = locked {
         val c = conn()

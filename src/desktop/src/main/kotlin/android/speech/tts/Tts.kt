@@ -32,9 +32,11 @@ open class TextToSpeech(context: Context?, listener: OnInitListener?) {
      * (`tts = TextToSpeech(ctx, this)`) must not have its listener run before the
      * assignment completes.
      */
-    private val initCallback: java.util.concurrent.Future<*>? = listener?.let { l ->
-        initPool.submit {
-            runCatching { l.onInit(ERROR) }
+    init {
+        listener?.let { l ->
+            initPool.execute {
+                runCatching { l.onInit(ERROR) }
+            }
         }
     }
 

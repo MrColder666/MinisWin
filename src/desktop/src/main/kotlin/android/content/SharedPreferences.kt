@@ -57,7 +57,7 @@ interface SharedPreferences {
  * data loss:
  *
  *  - **A malformed file was swallowed.** `load()` wrapped the parse in `runCatching`,
- *    so a truncated/corrupt `prefs/*.json` (a torn write, a full disk, a hand edit)
+ *    so a truncated/corrupt `prefs/<name>.json` (a torn write, a full disk, a hand edit)
  *    produced an empty map — and the next `apply()` then *overwrote* the file with
  *    that empty map, resetting every preference in it (appearance, language, agent
  *    settings, scheduled-task defaults) with nothing in the log. Now a parse failure

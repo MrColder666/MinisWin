@@ -292,6 +292,13 @@ class ComponentName : Comparable<ComponentName> {
 
     constructor(context: Context, className: Class<*>) : this(context.packageName, className.name)
 
+    /**
+     * `ComponentName.getClassName()` — read as the property `component.className`
+     * by the pending-intent/service dispatch. The setter-less `val` keeps the JVM
+     * getter Android has.
+     */
+    val className: String get() = cls
+
     fun getShortClassName(): String = cls.removePrefix(pkg).removePrefix(".")
 
     fun flattenToString(): String = "$pkg/$cls"
