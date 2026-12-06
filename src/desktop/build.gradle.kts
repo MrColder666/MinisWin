@@ -13,7 +13,7 @@ plugins {
 }
 
 group = "com.openminis"
-version = "0.9.0"
+version = "0.9.1"
 
 // The upstream UI libraries pull kotlin-stdlib 2.4.x, whose metadata a 2.2.20
 // compiler refuses to read. Pin the stdlib (and drop the legacy jdk7/jdk8
@@ -158,12 +158,90 @@ val syncUpstream = tasks.register<Sync>("syncUpstream") {
         //
         // The four upstream call sites that pass no factory now pass ours, which
         // implements the KClass overload for real (Application → Context → no-arg
-        // constructors). The 22 sites that already pass a factory are untouched:
-        // this only rewrites the literal empty argument list.
-        rewriteAll("viewmodel-no-factory") { text ->
-            text.replace(
-                "= viewModel()",
-                "= viewModel(factory = com.openminis.desktop.compat.DesktopVmFactory)",
+        // constructors). The 22 sites that already pass a factory are untouched.
+        //
+        // 0.9.0 still crashed on "Restore from backup" because this rewrite used
+        // to be a literal replacement of "= viewModel()": it missed the
+        // fully-qualified `androidx.lifecycle.viewmodel.compose.viewModel()` calls
+        // (three of them, in AppNavigation.kt) and the one that passes the nav
+        // entry positionally (`viewModel(parent)`). It is now a SHAPE pass over
+        // every `viewModel(…)` call in the copied files, and — see the assertion
+        // after the rewrites — the build FAILS if a factory-less call survives.
+        // A human should never have to find this class of bug again.
+        val vmCall = Regex("""\bviewModel\b(<[^<>()]*>)?\s*\(""")
+
+        /** Rewrites every factory-less `viewModel(…)` call in [text]. */
+        fun addVmFactory(text: String): String {
+            val out = StringBuilder()
+            var last = 0
+            for (m in vmCall.findAll(text)) {
+                val lineStart = text.lastIndexOf('\n', m.range.first).let { if (it < 0) 0 else it + 1 }
+                val line = text.substring(lineStart, m.range.first).trim()
+                // Skip comments and declarations (`fun viewModel(`).
+                if (line.startsWith("//") || line.startsWith("*") || line.startsWith("/*")) continue
+                val before = text.substring(maxOf(0, m.range.first - 24), m.range.first)
+                if (Regex("""\bfun\s+$""").containsMatchIn(before)) continue
+                var i = m.range.last + 1
+                var depth = 1
+                while (i < text.length && depth > 0) {
+                    when (text[i]) {
+                        '(' -> depth++
+                        ')' -> depth--
+                    }
+                    i++
+                }
+                val args = text.substring(m.range.last + 1, i - 1)
+                if (args.contains("factory")) continue
+                val newArgs = if (args.isBlank()) {
+                    "factory = com.openminis.desktop.compat.DesktopVmFactory"
+                } else {
+                    "$args, factory = com.openminis.desktop.compat.DesktopVmFactory"
+                }
+                out.append(text, last, m.range.last + 1).append(newArgs)
+                last = i - 1
+            }
+            out.append(text, last, text.length).toString()
+        }
+
+        rewriteAll("viewmodel-no-factory") { text -> addVmFactory(text) }
+
+        // Assertion: after the rewrites, NO copied file may still call
+        // `viewModel(…)` without a factory. That call reaches the nav entry's
+        // default factory, whose `create(KClass, extras)` is the throwing default
+        // body — the crash the user hit in 0.9.0. Failing the build here is the
+        // guarantee that this cannot ship again.
+        val leftovers = mutableListOf<String>()
+        upstreamSrc.walkTopDown()
+            .filter { it.isFile && it.extension == "kt" }
+            .forEach { file ->
+                val text = file.readText()
+                for (m in vmCall.findAll(text)) {
+                    val lineStart = text.lastIndexOf('\n', m.range.first).let { if (it < 0) 0 else it + 1 }
+                    val line = text.substring(lineStart, m.range.first).trim()
+                    if (line.startsWith("//") || line.startsWith("*") || line.startsWith("/*")) continue
+                    val before = text.substring(maxOf(0, m.range.first - 24), m.range.first)
+                    if (Regex("""\bfun\s+$""").containsMatchIn(before)) continue
+                    var i = m.range.last + 1
+                    var depth = 1
+                    while (i < text.length && depth > 0) {
+                        when (text[i]) {
+                            '(' -> depth++
+                            ')' -> depth--
+                        }
+                        i++
+                    }
+                    val args = text.substring(m.range.last + 1, i - 1)
+                    if (!args.contains("factory")) {
+                        leftovers += "${file.name}:${text.substring(0, m.range.first).count { it == '\n' } + 1}"
+                    }
+                }
+            }
+        if (leftovers.isNotEmpty()) {
+            throw GradleException(
+                "syncUpstream: ${leftovers.size} `viewModel(…)` call(s) still have no factory. " +
+                    "On Compose Multiplatform those reach the nav entry's default factory, whose " +
+                    "create(KClass, extras) throws \"Factory.create(String, CreationExtras) is not " +
+                    "implemented\" and kills the screen.\n  " + leftovers.joinToString("\n  "),
             )
         }
 
@@ -447,7 +525,7 @@ compose.desktop {
             // from the IDE but every SQLite open fails inside the installed image.
             modules("java.sql", "jdk.unsupported")
             packageName = "Minis"
-            packageVersion = "0.9.0"
+            packageVersion = "0.9.1"
             description = "Minis for Windows"
             vendor = "OpenMinis (GPLv3)"
             // Chromium ships inside the image: <root>/windows/** is merged into

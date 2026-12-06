@@ -1,5 +1,13 @@
 # Changelog
 
+## [v0.9.1] — 2026-12-06
+
+### 修复
+- **「Restore from backup」仍然崩溃**（`Factory.create(String, CreationExtras) is not implemented`）：0.9.0 的自动改写只匹配了简写 `= viewModel()`，漏掉了三个全限定名 `androidx.lifecycle.viewmodel.compose.viewModel()` 调用和一个位置传参 `viewModel(parent)` 的调用（都在 `AppNavigation.kt`）。改写改为**按调用形态扫描全部 `viewModel(…)`**，不再依赖字面量。
+
+### 防回归
+- 构建期硬门禁：复制过来的上游文件里若还有任何不带 factory 的 `viewModel(…)` 调用，**Gradle 直接构建失败**并列出文件与行号。这类问题以后由 CI 拦下，不再需要人工发现。
+
 ## [v0.9.0] — 2026-12-11
 
 **收口版本**：把 0.8.0 以来整个桌面端批次的成果汇总成一条线，并修掉最后一批批次自己带进来的
