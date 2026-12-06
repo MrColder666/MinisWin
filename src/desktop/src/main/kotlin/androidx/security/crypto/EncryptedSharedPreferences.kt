@@ -100,7 +100,7 @@ class EncryptedSharedPreferences private constructor() {
 /**
  * The encrypting view over one preferences file. See the file header for the
  * rules; the interesting part here is that *reads tolerate plaintext* so an
- * upgrade over an existing `prefs/*.json` cannot lose a credential.
+ * upgrade over an existing `prefs/` JSON file cannot lose a credential.
  */
 internal class DpapiSharedPreferences(
     private val name: String,
