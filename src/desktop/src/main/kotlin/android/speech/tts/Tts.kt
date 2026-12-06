@@ -8,11 +8,35 @@ import java.util.Locale
  * `android.speech.tts.*`: text to speech.
  *
  * Windows has SAPI voices, but reaching them needs a native bridge this build does
- * not ship; the ported app's own TTS path (the `speak` platform tool) is used
- * instead. The shim therefore initialises successfully — so callers do not fall into
- * their "engine missing" error branch — and reports "done" for every utterance.
+ * not ship yet, so this engine has **no voice**: it says so instead of pretending.
+ *
+ * Until v0.8.4 the shim initialised "successfully", returned [SUCCESS] from `speak`
+ * and fired `onDone` immediately — so 朗读 looked like it ran, upstream never took
+ * its `initFailed` path, and the user heard nothing with no error anywhere.
+ *
+ * Now `onInit(ERROR)` is delivered (asynchronously, on a worker thread, the way a
+ * real engine's binder callback arrives), which is exactly the branch
+ * `TextToSpeechManager` uses to set `initFailed` and `awaitReady()` to answer false;
+ * `ReadAloudPlayer` then reports `read_aloud_unavailable` — "朗读失败：没有可用的语音
+ * 引擎" — and the `speak` tool reports no engine. [speak] also returns [ERROR] and
+ * [isSpeaking] stays false, so no caller can conclude that audio played.
+ *
+ * Real synthesis is a later batch: replacing this class (or installing a SAPI bridge)
+ * is the whole change, because every caller already handles "no engine".
  */
 open class TextToSpeech(context: Context?, listener: OnInitListener?) {
+
+    /**
+     * Delivers [OnInitListener.onInit] off the constructor, like Android's binder
+     * callback: a caller that assigns the engine to a field
+     * (`tts = TextToSpeech(ctx, this)`) must not have its listener run before the
+     * assignment completes.
+     */
+    private val initCallback: java.util.concurrent.Future<*>? = listener?.let { l ->
+        initPool.submit {
+            runCatching { l.onInit(ERROR) }
+        }
+    }
 
     fun interface OnInitListener {
         fun onInit(status: Int)
@@ -31,13 +55,12 @@ open class TextToSpeech(context: Context?, listener: OnInitListener?) {
 
     open fun setOnUtteranceCompletedListener(listener: OnUtteranceCompletedListener?) {}
 
-    open fun speak(text: String?, queueMode: Int, params: android.os.Bundle?, utteranceId: String?): Int {
-        progress.toList().forEach {
-            runCatching { it.onStart(utteranceId ?: "") }
-            runCatching { it.onDone(utteranceId ?: "") }
-        }
-        return SUCCESS
-    }
+    /**
+     * No engine means no audio: report [ERROR] and leave the utterance alone. Firing
+     * `onStart`/`onDone` here is what made "朗读" look successful with silence as the
+     * output; the honest thing is for the caller to see the failure.
+     */
+    open fun speak(text: String?, queueMode: Int, params: android.os.Bundle?, utteranceId: String?): Int = ERROR
 
     open fun speak(text: CharSequence?, queueMode: Int, params: android.os.Bundle?, utteranceId: String?): Int =
         speak(text?.toString(), queueMode, params, utteranceId)
@@ -102,6 +125,15 @@ open class TextToSpeech(context: Context?, listener: OnInitListener?) {
     }
 
     companion object {
+        /**
+         * Carries the single "there is no engine" callback, off the constructor.
+         * Daemon threads so a shutdown never waits for it.
+         */
+        private val initPool: java.util.concurrent.ExecutorService =
+            java.util.concurrent.Executors.newFixedThreadPool(2) { r ->
+                Thread(r, "minis-tts-init").apply { isDaemon = true }
+            }
+
         const val SUCCESS = 0
         const val ERROR = -1
         const val QUEUE_FLUSH = 0

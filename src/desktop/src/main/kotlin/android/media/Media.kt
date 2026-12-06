@@ -264,27 +264,45 @@ open class AudioRecord(
 
     private var recording = false
 
-    open fun startRecording() { recording = true }
-    open fun startRecording(mediaSyncEvent: Any?) { recording = true }
+    /**
+     * Microphone capture is **not implemented** on Windows yet (a later batch wires
+     * it to WASAPI). Every capture call fails loudly instead of handing back silence:
+     * until v0.8.4 `startRecording()` flipped a flag and `read()` filled the buffer
+     * with zeros, so a provider-ASR attempt uploaded 16 kHz of silence, the provider
+     * answered "no speech" and the user was told their microphone was quiet.
+     *
+     * [state] stays [STATE_UNINITIALIZED], which is the branch upstream's capture code
+     * checks first (`SpeechProviderBridge`, `ProviderSpeechRecognitionEngine`,
+     * `VoiceActivityDetector`) to report its own `audio_error` / MIC_IN_USE message;
+     * the thrown [UnsupportedOperationException] covers the paths that do not check,
+     * and every one of those call sites catches `Throwable`/`Exception` and reports
+     * the failure it carries.
+     */
+    open fun startRecording() {
+        throw notImplemented()
+    }
+
+    open fun startRecording(mediaSyncEvent: Any?) {
+        throw notImplemented()
+    }
     open fun stop() { recording = false }
     open fun release() { recording = false }
 
-    open fun read(audioData: ShortArray, offsetInShorts: Int, sizeInShorts: Int): Int {
-        if (!recording) return 0
-        java.util.Arrays.fill(audioData, offsetInShorts, offsetInShorts + sizeInShorts, 0)
-        return sizeInShorts
+    private fun notImplemented(): UnsupportedOperationException {
+        recording = false
+        return UnsupportedOperationException(CAPTURE_UNSUPPORTED_MESSAGE)
     }
 
-    open fun read(audioData: ByteArray, offsetInBytes: Int, sizeInBytes: Int): Int {
-        if (!recording) return 0
-        java.util.Arrays.fill(audioData, offsetInBytes, offsetInBytes + sizeInBytes, 0)
-        return sizeInBytes
-    }
+    open fun read(audioData: ShortArray, offsetInShorts: Int, sizeInShorts: Int): Int =
+        throw notImplemented()
+
+    open fun read(audioData: ByteArray, offsetInBytes: Int, sizeInBytes: Int): Int =
+        throw notImplemented()
 
     open fun read(audioData: ByteArray, offsetInBytes: Int, sizeInBytes: Int, readMode: Int): Int =
-        read(audioData, offsetInBytes, sizeInBytes)
+        throw notImplemented()
 
-    open fun read(audioData: java.nio.ByteBuffer, sizeInBytes: Int): Int = 0
+    open fun read(audioData: java.nio.ByteBuffer, sizeInBytes: Int): Int = throw notImplemented()
 
     /** Desktop has no audio session concept; a fixed id keeps the mic-in-use probes happy. */
     open val audioSessionId: Int get() = 0
@@ -292,7 +310,7 @@ open class AudioRecord(
     open fun getRecordingState(): Int = if (recording) RECORDSTATE_RECORDING else RECORDSTATE_STOPPED
 
     /** `AudioRecord.getState()`, read as the property `recorder.state` upstream. */
-    open val state: Int get() = STATE_INITIALIZED
+    open val state: Int get() = STATE_UNINITIALIZED
     open fun getChannelCount(): Int =
         if (channelConfig == AudioFormat.CHANNEL_IN_STEREO) 2 else 1
 
@@ -310,6 +328,10 @@ open class AudioRecord(
         const val ERROR_DEAD_OBJECT = -6
         const val READ_BLOCKING = 0
         const val READ_NON_BLOCKING = 1
+
+        /** Handed to the user verbatim inside upstream's "Recording failed: …" messages. */
+        const val CAPTURE_UNSUPPORTED_MESSAGE =
+            "microphone capture is not implemented on Windows yet"
 
         @JvmStatic
         fun getMinBufferSize(sampleRateInHz: Int, channelConfig: Int, audioFormat: Int): Int =

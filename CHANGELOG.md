@@ -1,5 +1,55 @@
 # Changelog
 
+## [v0.8.4] — 2026-12-07
+
+正确性批次（第 2 批）。这一版处理的不是崩溃，而是**「看起来生效、实际什么都没做」**：
+报告成功、返回成功、界面显示已登记，但数据没落盘、闹钟没有接收方、朗读没有声音。
+
+### 修复
+- **定时任务从不触发（P0）**：`PendingIntent.send()` 之前把所有类型都送进
+  `Context.startActivity`（桌面上只是打日志）。现在按类型分发：`TYPE_BROADCAST` →
+  新的 `ManifestReceivers` 运行时注册表（按组件的类名，或按 action 注册的接收者），
+  `TYPE_SERVICE` → 目标 `Service` 子类的 `onStartCommand`，`TYPE_ACTIVITY` → `startActivity`。
+  `ScheduledTaskAlarmReceiver` 是清单里声明的接收者，桌面没有清单 —— 由
+  `com.openminis.app.scheduled.AlarmDispatch` 把 `ScheduledTaskManager.ACTION_FIRE`
+  映射到它，并在**工作线程**上调用 `onReceive`。
+- **启动时重新登记任务（P0）**：`MinisApp` 的初始化路径现在会（离开主线程）调用
+  `ScheduledTaskManager(this).rescheduleAll()` 与 `ScheduledInAppTimer.start(this)`，
+  并记录实际重新登记的启用任务数。
+- **不再用「已登记」收尾**：桌面设置 → 诊断新增「定时任务调度器 / 闹钟接收者」两行，
+  明确写出 **Windows 版没有系统级闹钟服务：任务只在 Minis 运行时触发，退出后不会触发**。
+- **SQLite 不落盘 → 真实引擎（P0）**：`android.database.sqlite` 的桌面实现原来
+  `execSQL` 只记日志、`insert` 返回假行号、`rawQuery` 返回空游标。现在换成
+  **`org.xerial:sqlite-jdbc` 3.50.3.0**（自包含、含 win64 原生库），在它之上实现了
+  `SQLiteOpenHelper` / `SQLiteDatabase` / `SQLiteStatement` / 真实 `Cursor`，事务通过
+  `BEGIN/COMMIT/ROLLBACK` 真正生效，schema 版本用 SQLite 的 `user_version`。
+  jpackage 的 jlink 镜像额外带上 `java.sql` / `jdk.unsupported` 模块，否则安装包装出来
+  的版本一开库就失败（IDE 里跑却是好的）。收益：**技能启停 / use_count、MCP 会话级
+  覆盖、`minis-config` 的审计（撤销）日志** 现在都能跨重启保留；语音纠错学习库同理。
+- **朗读说谎（P0）**：`TextToSpeech` 原来初始化为成功、`speak()` 立即返回 `SUCCESS`
+  并触发 `onDone`。现在 `onInit(ERROR)`（工作线程，异步）走上游自己的 `initFailed`
+  分支，`speak()` 返回 `ERROR`、`isSpeaking` 保持 false —— 用户看到的是
+  「朗读失败：没有可用的语音引擎」。真正的合成留到后续批次。
+- **Room 事务不是事务（P1）**：`withTransaction` 原来是 `= block()`，备份导入失败会留下
+  写了一半的数据。现在用运行时真正提供的 API：
+  `useWriterConnection { transactor -> transactor.withTransaction(IMMEDIATE) { block() } }`
+  （`room-ktx` 的版本和阻塞式 `runInTransaction` 在这个 KMP 产物里都不存在）。
+- **权限设置易失（P1）**：`OffloadPermissionManager` 把等级放在进程内 Map，重启后
+  NOT_ALLOWED 悄悄变回 BYPASS。现在读写 `offload_permissions`（`level_<tool>`）与
+  `offload_permissions_asked`，与上游同一个文件、同一套键。
+- **SharedPreferences 损坏（P1）**：JSON 解析失败原来被吞掉，下一次 `apply()` 用空表覆盖
+  文件（所有偏好静默重置）。现在解析失败把文件改名为 `*.corrupt-<时间戳>`、以 ERROR 记日志、
+  继续提供默认值，并在保存时写新文件而不是覆盖读不出来的那个；写入在原子改名之前
+  `fsync`；`getStringSet` 现在能读回它自己写的 JSON 数组。
+- **Handler 移除是空操作（P1）**：`removeCallbacks` / `removeMessages` /
+  `removeCallbacksAndMessages` 现在真的取消已排期的任务（并且标记过，已经被线程池取走的
+  任务也不会执行），`hasMessages(what)` 反映真实队列 —— 语音自动停止、朗读音频焦点释放
+  不会再在取消之后仍然触发。
+- **AudioRecord 不再伪装（P1）**：`startRecording()` / `read()` 抛
+  `UnsupportedOperationException("microphone capture is not implemented on Windows yet")`，
+  `state` 为 `STATE_UNINITIALIZED`，上游走它自己的 `audio_error` 分支。不再上传 16 kHz 静音
+  然后告诉用户「没有听到语音」。真实采集是后续批次。
+
 ## [v0.8.3] — 2026-12-07
 
 稳定性批次（第 1 批）。这一版解决的是「装了打不开 / 点了没反应」这一类没有任何痕迹的失败：

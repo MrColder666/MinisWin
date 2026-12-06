@@ -130,6 +130,14 @@ fun main(args: Array<String>) {
                 CrashHandler.record(it, origin = "bootstrap[ComputerUse.install]", fatal = false)
             }
 
+        // Touch the app object once here, deliberately: its init() is where the
+        // persisted offload permissions are loaded and where the scheduled tasks are
+        // re-armed (Android does both in Application.onCreate). Waiting for the first
+        // screen to reach MinisApp would leave alarms unarmed if the user only ever
+        // sits on the window that fails to compose.
+        runCatching { MinisApp.subsystemsReady() }
+            .onFailure { AppLogger.error("Desktop", "app init failed: ${it.message}") }
+
         runApp()
     } catch (t: Throwable) {
         // Either the bootstrap threw, or the Compose application block did.

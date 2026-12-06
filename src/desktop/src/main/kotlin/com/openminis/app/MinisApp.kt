@@ -99,5 +99,19 @@ object MinisApp : android.app.Application() {
         // Persisted pause badges: loaded once, wherever the app object is first touched.
         runCatching { com.openminis.app.service.SessionBadgeStore.init(this) }
             .onFailure { android.util.Log.w(TAG, "badge store unavailable: ${it.message}") }
+        // Tool permission levels: upstream loads its SharedPreferences in
+        // Application.onCreate. Without this the Permissions screen started from the
+        // registry defaults every run, so a NOT_ALLOWED tool quietly became BYPASS.
+        runCatching { com.openminis.app.offload.OffloadPermissionManager.init(this) }
+            .onFailure { android.util.Log.e(TAG, "offload permissions unavailable: ${it.message}") }
+
+        // ---------------------------------------------------------- scheduled tasks
+        // Upstream's Application.onCreate arms the persisted tasks and starts the
+        // in-app timer, and its manifest is what delivers an AlarmManager fire to
+        // ScheduledTaskAlarmReceiver. The desktop has neither, so both halves are done
+        // here — off the main thread (the task store is on disk, and startup must not
+        // wait for it) and logged with the number of tasks actually re-armed.
+        runCatching { com.openminis.app.scheduled.AlarmDispatch.start(this) }
+            .onFailure { android.util.Log.e(TAG, "scheduled tasks unavailable: ${it.message}") }
     }
 }

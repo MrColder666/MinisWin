@@ -343,8 +343,67 @@ class PendingIntent private constructor(
 
     var component: android.content.ComponentName? = null
 
+    /**
+     * Delivers the intent the way the platform would — by [kind].
+     *
+     * v0.8.3 sent every pending intent into `Context.startActivity`, which is a
+     * logging no-op on the desktop, so an `AlarmManager` alarm for a scheduled task
+     * reached nothing at all. Now:
+     *
+     *  - [TYPE_BROADCAST] → [android.content.ManifestReceivers] (the receiver the
+     *    intent names, or the ones registered for its action) *and* the in-process
+     *    receivers behind [android.content.Context.sendBroadcast];
+     *  - [TYPE_SERVICE] → the named `Service` subclass's `onStartCommand`, on a worker
+     *    thread (the desktop has no service lifecycle, but the class is ours and
+     *    upstream's `onStartCommand` is where the work is);
+     *  - [TYPE_ACTIVITY] → `Context.startActivity` (a navigation request).
+     */
     fun send() {
-        intent?.let { runCatching { context.startActivity(it) } }
+        val i = intent ?: return
+        when (kind) {
+            TYPE_BROADCAST -> {
+                val manifest = android.content.ManifestReceivers.deliver(context, i)
+                // Registered receivers see it too: on Android a broadcast goes to both.
+                runCatching { context.sendBroadcast(i) }
+                    .onFailure { android.util.Log.w("PendingIntent", "broadcast failed: ${it.message}") }
+                if (!manifest && i.action != null) {
+                    android.util.Log.w(
+                        "PendingIntent",
+                        "broadcast action=${i.action} had no manifest receiver — nothing ran",
+                    )
+                }
+            }
+            TYPE_SERVICE -> startService(i)
+            else -> runCatching { context.startActivity(i) }
+        }
+    }
+
+    /**
+     * Starts the `Service` subclass the intent names by calling its own
+     * `onStartCommand` (there is no service process to bind to on Windows). A class
+     * that is not a `Service`, or cannot be constructed, is reported — never silently
+     * ignored.
+     */
+    private fun startService(i: Intent) {
+        val className = i.component?.className
+        if (className == null) {
+            android.util.Log.w("PendingIntent", "service intent has no component: ${i.action}")
+            return
+        }
+        SERVICE_POOL.execute {
+            try {
+                val cls = Class.forName(className)
+                val instance = cls.getDeclaredConstructor().newInstance()
+                if (instance is android.app.Service) {
+                    instance.onCreate()
+                    instance.onStartCommand(i, 0, nextStartId())
+                } else {
+                    android.util.Log.w("PendingIntent", "$className is not a Service — nothing started")
+                }
+            } catch (t: Throwable) {
+                android.util.Log.e("PendingIntent", "cannot start service $className: ${t.message}", t)
+            }
+        }
     }
 
     fun send(code: Int) = send()
@@ -381,6 +440,14 @@ class PendingIntent private constructor(
         @JvmStatic
         fun getForegroundService(context: Context, requestCode: Int, intent: Intent, flags: Int): PendingIntent =
             PendingIntent(context, intent, TYPE_SERVICE, requestCode, flags)
+
+        private val SERVICE_POOL = java.util.concurrent.Executors.newSingleThreadExecutor { r ->
+            Thread(r, "minis-pending-service").apply { isDaemon = true }
+        }
+
+        private val startIds = java.util.concurrent.atomic.AtomicInteger(1)
+
+        private fun nextStartId(): Int = startIds.getAndIncrement()
     }
 }
 

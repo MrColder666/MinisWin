@@ -13,7 +13,7 @@ plugins {
 }
 
 group = "com.openminis"
-version = "0.8.3"
+version = "0.8.4"
 
 // The upstream UI libraries pull kotlin-stdlib 2.4.x, whose metadata a 2.2.20
 // compiler refuses to read. Pin the stdlib (and drop the legacy jdk7/jdk8
@@ -413,6 +413,12 @@ dependencies {
     ksp("androidx.room:room-compiler:2.8.5")
     implementation("androidx.sqlite:sqlite-bundled:2.7.1")
 
+    // Real SQLite engine for android.database.sqlite (the skill registry, MCP
+    // session overrides, the config audit log, voice-correction learning). Room
+    // keeps its own bundled driver; this one serves the SQLiteOpenHelper users,
+    // whose desktop shim used to execute nothing at all.
+    implementation("org.xerial:sqlite-jdbc:3.50.3.0")
+
     testImplementation(kotlin("test"))
 }
 
@@ -426,8 +432,14 @@ compose.desktop {
 
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
+            // sqlite-jdbc drives the `android.database.sqlite` shim through JDBC, so
+            // the jlink image jpackage builds must carry java.sql (and jdk.unsupported,
+            // which the driver's native loader touches). Compose only links java.base
+            // + java.desktop by default: without these two the app compiles and runs
+            // from the IDE but every SQLite open fails inside the installed image.
+            modules("java.sql", "jdk.unsupported")
             packageName = "Minis"
-            packageVersion = "0.8.3"
+            packageVersion = "0.8.4"
             description = "Minis for Windows"
             vendor = "OpenMinis (GPLv3)"
             // Chromium ships inside the image: <root>/windows/** is merged into

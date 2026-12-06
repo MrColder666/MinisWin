@@ -13,10 +13,15 @@ import kotlin.coroutines.resume
 /**
  * Manages offload permissions for privacy-sensitive agent tools.
  *
- * Ported from upstream `offload/OffloadPermissionManager` with the storage layer
- * swapped: upstream persists levels in SharedPreferences, the desktop build keeps
- * them in memory (per process), which is what a single-user desktop session needs
- * and keeps this unit free of Android storage.
+ * Ported from upstream `offload/OffloadPermissionManager`, storage included: the
+ * levels live in the same `offload_permissions` SharedPreferences file upstream uses
+ * (key `level_<tool>`, value = the enum name, and `offload_permissions_asked` for the
+ * "have we asked before" bookkeeping).
+ *
+ * Until v0.8.4 the desktop build kept them in a process-local `mutableMapOf()`, so a
+ * tool the user set to NOT_ALLOWED came back as BYPASS after every restart — the
+ * setting looked saved and silently did nothing. [init] now loads the stored levels
+ * and [setLevel]/[resetAll] write them through.
  *
  * Everything else is the upstream contract the UI drives:
  *  - [toolRegistry] declares each tool's category + default level;
@@ -98,8 +103,20 @@ object OffloadPermissionManager {
      */
     const val OFFLOAD_GLOBAL_SESSION_ID = "offload-global"
 
-    /** Overridden levels; anything absent uses the registry default. */
-    private val levels = mutableMapOf<String, PermissionLevel>()
+    /** Overridden levels; anything absent uses the registry default. Written through to prefs. */
+    private val levels = java.util.concurrent.ConcurrentHashMap<String, PermissionLevel>()
+
+    /** Where [levels] is persisted; null until [init] (checked by every reader). */
+    @Volatile
+    private var prefs: android.content.SharedPreferences? = null
+
+    /** Same file upstream uses for [hasAskedForPermission] / [markPermissionAsked]. */
+    @Volatile
+    private var askedPrefs: android.content.SharedPreferences? = null
+
+    private const val PREFS_LEVELS = "offload_permissions"
+    private const val PREFS_ASKED = "offload_permissions_asked"
+    private const val LEVEL_KEY_PREFIX = "level_"
 
     /** Session-scoped grants for ASK_ONCE tools ("Allow in this session"). */
     private val sessionGrants = mutableMapOf<String, MutableSet<String>>()
@@ -317,19 +334,64 @@ object OffloadPermissionManager {
 
     // -- "Have we asked before?" bookkeeping ---------------------------------
 
-    /** Permissions this process has already requested (upstream: SharedPreferences). */
-    private val askedPermissions = mutableSetOf<String>()
+    /** Permissions already requested from this user; the prefs copy is the source of truth. */
+    private val askedPermissions = java.util.concurrent.ConcurrentHashMap<String, Boolean>()
 
-    fun hasAskedForPermission(context: Context, permission: String): Boolean =
-        synchronized(askedPermissions) { permission in askedPermissions }
-
-    fun markPermissionAsked(context: Context, permission: String) {
-        synchronized(askedPermissions) { askedPermissions.add(permission) }
+    fun hasAskedForPermission(context: Context, permission: String): Boolean {
+        if (askedStore(context)?.getBoolean(permission, false) == true) return true
+        return askedPermissions.containsKey(permission)
     }
 
-    /** Upstream loads its SharedPreferences here; the desktop keeps state in memory. */
+    fun markPermissionAsked(context: Context, permission: String) {
+        askedPermissions[permission] = true
+        askedStore(context)?.edit()?.putBoolean(permission, true)?.apply()
+    }
+
+    private fun askedStore(context: Context): android.content.SharedPreferences? {
+        askedPrefs?.let { return it }
+        return runCatching {
+            context.applicationContext.getSharedPreferences(PREFS_ASKED, Context.MODE_PRIVATE)
+                .also { askedPrefs = it }
+        }.getOrNull()
+    }
+
+    /**
+     * Loads the persisted levels. Called from `MinisApp`'s init, so the Permissions
+     * screen and every offload worker see the user's choices from the previous run;
+     * a NOT_ALLOWED tool stays NOT_ALLOWED.
+     */
     fun init(context: Context) {
-        // Nothing to load: levels and grants live in this object for the session.
+        val store = context.applicationContext
+            .getSharedPreferences(PREFS_LEVELS, Context.MODE_PRIVATE)
+        prefs = store
+        askedPrefs = context.applicationContext
+            .getSharedPreferences(PREFS_ASKED, Context.MODE_PRIVATE)
+        // Read every entry so a level stored by an older build (or by upstream) is
+        // honoured even if this process never touches that tool's row.
+        var loaded = 0
+        for ((key, value) in store.all) {
+            if (!key.startsWith(LEVEL_KEY_PREFIX)) continue
+            val name = (value as? String) ?: continue
+            val level = runCatching { PermissionLevel.valueOf(name) }.getOrNull() ?: continue
+            levels[key.removePrefix(LEVEL_KEY_PREFIX)] = level
+            loaded++
+        }
+        com.openminis.app.logging.AppLogger.info(TAG, "loaded $loaded persisted tool permission level(s)")
+    }
+
+    /**
+     * The level store for this process: the one [init] opened, or — for a caller that
+     * arrives before init (the offload workers start with the first tool call) — one
+     * opened from the app object and remembered, so a level written there also
+     * survives the restart instead of being an in-memory note.
+     */
+    private fun levelStore(): android.content.SharedPreferences? {
+        prefs?.let { return it }
+        return runCatching {
+            com.openminis.app.MinisApp
+                .getSharedPreferences(PREFS_LEVELS, Context.MODE_PRIVATE)
+                .also { prefs = it }
+        }.getOrNull()
     }
 
     fun getLevel(toolName: String): PermissionLevel {
@@ -338,12 +400,28 @@ object OffloadPermissionManager {
         return levels[toolName] ?: info.defaultLevel
     }
 
+    /** Stores the level and persists it, so it survives a restart (see [init]). */
     fun setLevel(toolName: String, level: PermissionLevel) {
         levels[toolName] = level
+        val store = levelStore()
+        if (store == null) {
+            // No storage reachable at all: say so, rather than look like it saved.
+            com.openminis.app.logging.AppLogger.error(
+                TAG,
+                "cannot persist the permission for $toolName — no preferences store; it applies to this run only",
+            )
+            return
+        }
+        store.edit().putString(LEVEL_KEY_PREFIX + toolName, level.name).apply()
     }
 
     fun resetAll() {
         levels.clear()
+        levelStore()?.let { store ->
+            val editor = store.edit()
+            store.all.keys.filter { it.startsWith(LEVEL_KEY_PREFIX) }.forEach { editor.remove(it) }
+            editor.apply()
+        }
     }
 
     /** Dialog response shape (see [Response]). */

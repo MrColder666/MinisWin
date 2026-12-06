@@ -88,6 +88,7 @@ private data class DiagnosticSnapshot(
 fun DesktopSettingsScreen() {
     val config by DesktopSettings.config.collectAsState()
     val notifierDiagnostics by Notifier.diagnostics.collectAsState()
+    val schedulerStatus by com.openminis.app.scheduled.AlarmDispatch.status.collectAsState()
     val toastResult by ToastHelper.lastResult.collectAsState()
     val registration by ToastHelper.lastRegistration.collectAsState()
 
@@ -281,6 +282,16 @@ fun DesktopSettingsScreen() {
                     " · 设置关闭 ${notifierDiagnostics.suppressedSetting}",
             )
             DiagnosticLine("helper 自检", snapshot.toastDetail)
+            // 定时任务：这是这一版新增的一行，也是唯一说清「什么时候真的会跑」的地方。
+            // 之前 AlarmManager 注册成功后进程内没有任何接收方，界面只显示「已登记」，
+            // 用户以为任务会跑。
+            DiagnosticLine("定时任务调度器", schedulerStatus)
+            DiagnosticLine(
+                "定时任务闹钟接收者",
+                com.openminis.app.scheduled.AlarmDispatch.registeredActions()
+                    .joinToString(", ")
+                    .ifEmpty { "（未注册：任务不会触发）" },
+            )
             DiagnosticLine("配置文件", DesktopSettings.file.absolutePath)
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
