@@ -190,7 +190,9 @@ com/openminis/app/diagnostics/StreamPerfMonitor.kt
 com/openminis/app/i18n/LocaleAwareCase.kt
 com/openminis/app/i18n/LocaleWrap.kt
 com/openminis/app/logging/AppLogger.kt
-com/openminis/app/logging/LogcatTailer.kt
+# com/openminis/app/logging/LogcatTailer.kt  — replaced by a desktop no-op:
+#   `logcat` does not exist on Windows and the upstream start() deadlocks the
+#   startup path (Log.w inside a System.out capture inside the logger lock).
 com/openminis/app/mcp/oauth/MCPOAuthConfig.kt
 com/openminis/app/mcp/oauth/MCPOAuthController.kt
 com/openminis/app/mcp/oauth/MCPOAuthDiscovery.kt

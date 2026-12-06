@@ -1,5 +1,16 @@
 # Changelog
 
+## [v0.9.2] — 2026-12-06
+
+### 修复（真机验证发现）
+- **启动即卡死（无窗口、无日志）**：`AppLogger.startCapture()` → `LogcatTailer.start()` 在 Windows 上 spawn 一个不存在的 `logcat`，失败后调用 `Log.w`，而 `Log` 走的是被 AppLogger 替换过的 `System.out`，又回到正在持有锁的 `startCapture` → 永久死锁。`jcmd Thread.print` 定位在 `"main" waiting for monitor entry at LogcatTailer.start`。桌面端改为诚实的空实现。
+- **`MatrixCursor` 构造即 NPE**：`AbstractCursor.columnCount` 用 `= columnNames.size` 提前求值，而子类字段还没初始化 → 第一次查询（技能加载）就抛 `NullPointerException`，技能列表永远为空。改为按需 getter。
+- **窗口整体左移被裁切**：重绘用的 1px `setSize` 抖动在"最大化状态由 Compose 保存"时会让 AWT 取消最大化并落回浮动矩形（该矩形可能在屏幕外）。改为几何无关的重绘（invalidate/validate/repaint + Compose 重绘令牌），并新增启动/重现时把窗口矩形夹回工作区。
+- **日志文件中文乱码**：`PrintWriter(FileWriter(...))` 用平台默认编码（中文 Windows 是 GBK）。改为显式 UTF-8。
+
+### 变更
+- 新增桌面深色主题层（`desktop/ui/DesktopTheme.kt`）：窗口/侧栏/面板/卡片/终端分层有色阶，1dp 细描边，交互色沿用 Minis 蓝；不修改上游明亮主题。
+
 ## [v0.9.1] — 2026-12-06
 
 ### 修复
