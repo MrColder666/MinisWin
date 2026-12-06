@@ -1,5 +1,149 @@
 # Changelog
 
+## [v0.9.0] — 2026-12-11
+
+**收口版本**：把 0.8.0 以来整个桌面端批次的成果汇总成一条线，并修掉最后一批批次自己带进来的
+回归（崩溃路径把进程挂死、UI 线程异常直接杀会话、降级实例抢端口、每次启动全量拷库、终端
+停/启撒谎、退出时冻窗口）。下面按主题列一遍**这一整轮扫描**做了什么，再列本批次的回归修复。
+
+### 崩溃与日志地基（0.8.1 起）
+- `CrashHandler` 在 `main()` 第一件事安装：`Thread.setDefaultUncaughtExceptionHandler`、
+  协程 `CoroutineExceptionHandler`、`fatalStartup` 三条写手，全部落到
+  `%LOCALAPPDATA%\Minis\logs\crash-<yyyyMMdd>.log`；`AppLogger` 文件日志**默认开启**
+  （打不开设置的人正是需要日志的人）。
+- 致命失败用**纯 Swing** 的对话框（不依赖可能已经死掉的 Compose）告诉用户文件在哪，并且
+  会自动走 `%TEMP%\Minis` 的备份根目录提示。
+
+### 单实例与退出（0.8.0 / 0.8.3）
+- `SingleInstance`：`instance.lock` 独占锁 + 环回端口握手（`MINIS/1` / `MINIS/1-OK`），
+  三态 `ACQUIRED/HELD/BROKEN`——异常**不再**被当成「我是主实例」；`instance.port` 记录
+  PID，用 `ProcessHandle` 判活，死 PID 的僵尸锁会被抢回。toast 点击（Windows 会起第二个
+  进程）因此能落到正在运行的窗口里，而不是开第二个 Minis。
+- `Shutdown`：托盘图标 → dock 终端会话 → Chromium → 单实例文件 → 日志，每一步有超时上限；
+  JVM 关停钩子是最后兜底，`ran` 保证幂等。
+
+### SQLite 引擎（0.8.5）
+- `android.database.sqlite` 原来是**不落盘**的假实现：换成真实 JDBC 引擎（建表、事务、
+  `last_insert_rowid`、预编译语句、WAL），`beginTransaction/endTransaction` 真的成事务，
+  备份导入失败会回滚。
+- Room 两个库（`AppDatabase` 14 / `ProviderDatabase` 4）装了
+  `fallbackToDestructiveMigration`，schema 变更不再让老用户直接打不开。
+
+### 定时任务（0.8.5）
+- `PendingIntent.send()` 的参数类型不再把所有类型丢进 `else`，`AlarmManager.set*` 真的登记；
+  `MinisApp` 初始化时（离开主线程）重新登记一遍，桌面设置 → 诊断里能看到调度器与闹钟数量。
+
+### 通知管道（0.8.2 / 0.8.7）
+- WinRT toast → 托盘气泡 → 应用内横幅三级降级，每一级**说实话**（装不上就说装不上，
+  而不是假装发过）；AUMID 快捷方式注册从投递线程移到后台启动时执行（不再让第一条 toast
+  堵 25 秒把队列撑爆）；投递线程有界队列 + 计数丢弃；`toast.ps1` 解压结果进程内缓存。
+
+### 语音与音频的诚实性（0.8.5）
+- `TextToSpeech` 不再「初始化成功、`speak()` 返回 SUCCESS 但什么都不说」：真正接系统 TTS，
+  失败就返回错误；`AudioRecord` 在桌面抛「不支持」，而不是返回静音的假数据。
+
+### 偏好设置与凭据（0.8.5 / 0.8.6）
+- `SharedPreferences` JSON 损坏不再被吞掉后覆盖写（读失败保留原文件并备份）；
+  `OffloadPermissionManager` 等进程内易失状态落盘。
+- `EncryptedSharedPreferences`：API Key / OAuth token 走 DPAPI 加密，老的明文条目一次性
+  迁移；读得到就解密，读不到**绝不**降级成空串（空串会被当成「未配置」再被覆盖）。
+- 非 ASCII 用户名（`C:\Users\张伟`）下的编码路径全链路统一 UTF-8：PowerShell 启动用
+  `-EncodedCommand`、`[Console]::InputEncoding/OutputEncoding` 在 bootstrap 里先钉死、
+  toast/AUMID/自启的 PowerShell 脚本以 UTF-8 带 BOM 落盘。
+
+### 数据库备份与迁移（0.8.6 → v0.9.0 改写）
+- 打开前把 `<db>`（含 `-wal`/`-shm`）备份成 `<db>.bak-<时间戳>`，只留最新两份；
+  破坏性迁移发生时 WARNING 里写明备份路径，用户的数据可以被找回。
+
+### Dock / 终端 / 浏览器（0.8.4 / 0.8.5 / 0.8.7）
+- 终端：整份 transcript 不再交给一个 `Text`（`dir /s` 会冻窗口）→ 2 000 行环形缓冲 +
+  `LazyColumn`；Ctrl+C 说明「管道没有 SIGINT」并重启 shell；「打开终端」不再漏
+  PowerShell 进程；每行终端会话一个 `TerminalSession`。
+- 文件标签：列目录离开合成线程；加载/空/不存在/读失败四种状态分开说；预览 holder 由
+  `FilesPreviewHolders` 持有，切标签不重建 Chromium；「浏览本会话文件」真的按会话根目录。
+- 浏览器：CEF 未就绪时 `component()` 不再永久返回 null；标签池按会话复用；`+` 真的新开
+  标签；关闭预览不会占住浏览器标签；标签标题在页面改名后跟着变；分隔条拖拽在窗口尺寸
+  变化后不再跳。
+
+### 外观 / 语言 / 窗口几何（0.8.7）
+- 主题（浅/深/跟随系统）、字号、语言三件套即时生效；切语言**不再** remount `NavHost`
+  （以前会把正在流式写入的回复掐断）。
+- 主窗口与桌面设置窗口的尺寸/位置按 `getMaximumWindowBounds()` 裁剪并持久化到
+  `config\desktop.json`；保存的坐标已不在任何显示器上时只用尺寸，位置交给系统。
+- 从托盘恢复后强制重绘（不再是一片灰白，要拖一下才画出来）。
+
+### 资源值与权限探测（0.8.7）
+- 补齐/修正 `R` 里的字符串与复数资源、KaTeX 资源加载重试、占位色回退，让「文案缺失」
+  不再表现为空白或 `%1$s`。
+- 权限探测（通知/麦克风/相机/文件）在桌面按真实能力回答，不再一律「已授予」。
+
+### 本批次：v0.8.7 引入的回归（全部为「上一批的修法带来的新问题」）
+- **P0-1 崩溃对话框把 EDT 锁死**：`showFatalDialog` 在 EDT 上直接 `show.run()`，模态框
+  进入次级事件循环 → 进程永不退出、且常常没有窗口。现在绝不阻塞崩溃线程：先武装
+  **180 秒守护线程**（到点 `System.exit(1)`），EDT 上 `invokeLater` 后立即返回，其它线程
+  在辅助线程上显示并有界等待；`exitAfterFatal` 幂等且在自己的线程上跑 `Shutdown`。
+  任何致命路径 180 秒内必定退出。
+- **P0-2 UI 线程异常直接杀会话**：`AWT-EventQueue` / `SwingWorker` 上的任何异常都被当成
+  致命 → `Shutdown` + `exit(1)`，一个坏监听器就能在回答写到一半时杀掉进程。现在**只有**
+  `main`、以及**首帧之前**的 UI 线程算致命；应用已经起来之后，UI 线程异常记录 + 写崩溃
+  日志 + 应用内横幅提示并继续运行，**60 秒内连续 3 次**才升级为致命。`markLive()` 在窗口
+  挂载时调用。每种情况都留崩溃记录。
+- **P0-3 降级实例抢走 `instance.port`**：`startListener` 无条件写端口文件、`release` 无条件
+  删——降级启动会覆盖主实例的记录，它退出时又删掉文件，之后的启动「转发到虚空」并多开窗口。
+  现在只有**真正持有文件锁**的进程才写 `instance.port`（降级实例在日志里明确说「不写」），
+  `release()` 只在文件里记录的 PID 是自己时才删除。
+- **P1-1 每次启动全量拷库**：只要文件存在就整库（+wal/shm）复制，100 MB 起步，而且在第一个
+  碰仓库的线程上（冷启动就是 EDT）。现在先读文件头里的 `user_version`（100 字节、无需连接、
+  只读），**只有**与本次要打开的版本不同（或迁移前 force）才备份，复制本身在 IO 线程上做。
+- **P1-2 截断的备份被当成最新好备份**：直接写最终 `.bak-…` 名字，失败留下半个文件，prune 又
+  把它当成最新而删掉完好的一份。现在写 `<name>.part` → `force(true)` → `ATOMIC_MOVE`，
+  失败删掉 part；prune 永远不会把 `.part` 当备份。
+- **P1-3 Ctrl+C / 新会话后终端状态撒谎**：读者协程停在不可取消的 `read()` 里，kill 落地时
+  它把状态写成 `STOPPED` —— 而 `restart()` 已经把新 shell 置成 `RUNNING`，于是标签页以为
+  没在跑、又起一个 shell，旧的变孤儿。现在 `start()` 领一个**代数**，读者只有在
+  `generation == myGeneration` 时才碰 `_state`；`read()` 返回后检查 `isActive`；`stop()`
+  **先杀进程再 cancel**。
+- **P1-4 退出时在 EDT 上销毁 Chromium**：`exit()` 同步跑 `Shutdown`（1.5–10 秒冻结窗口，
+  托盘图标已经没了），并在 `CefBrowserSurface` 还在合成时就 dispose CEF —— 可能抛在 EDT 上，
+  配合 P0-2 就变成「正常退出时弹『启动失败』」。现在先隐藏窗口，`Shutdown` 在后台线程跑，
+  完成后才在 EDT 上 `exitApplication()`；`Shutdown` 里新增「先摘窗口再 dispose CEF」的步骤
+  （覆盖 JVM 钩子等直接进 `Shutdown` 的路径）。
+- **P1-5 数据目录启动中止没有任何日志**：弹不出对话框时 `askChoice` 返回最后一个选项（退出），
+  `main` 在 `startLogging()` 之前就 return，也没崩溃记录。现在每个 `return false` 之前都写
+  `startup[dataDir]` 记录（`fatal = false`），且**没有可交互桌面**（headless / RDP 断开 /
+  服务启动）时默认改用 `%TEMP%\Minis` 并继续启动。
+- **P1-6 DPAPI 的 StringSet 静默丢成员**：解不开的元素被 `mapNotNull` 丢掉，下一次写入就把
+  缩短后的集合持久化（环境变量集合、OAuth scope 永久消失）。现在解不开的成员**原样留在**
+  store 里（记在 `undecryptable[key]`），同一 key 的每次写入都会合并回去，调用方只看到能用的
+  成员，并有一行日志点名是哪个 key。
+- **P2-1 单实例启动轮询**：等 `instance.port` 的 3 秒在主线程上（首帧之前）→ 收到 1.2 秒、
+  轮询 40 ms（主实例几十毫秒内就会写文件，超时只会发生在僵尸/卡死进程上）。
+- **P2-2 崩溃日志「忙」时静默丢弃**：CAS 失败时直接把记录丢了 → 现在把首行与栈头镜像到
+  stderr（启动器就落在同一目录）。
+- **P2-3 仍被缓存成 `val` 的路径**：`Context.noBackupFilesDir` / `externalCacheDir`、
+  `ComputerUse.binDir/skillDir`、`BrowserHistoryStore.file` 都改成 `get()`，数据根目录切到
+  `%TEMP%` 之后不会再指向不可写的那份。
+- **P2-4 dock 宽度泄漏到桌面设置窗口**：`Adaptive.kt` 读的是进程级
+  `DockController.occupiedWidthDp`，于是 580 dp 的设置窗口也减掉 420 dp → 判成 compact。
+  现在由 `DesktopShell` 通过 `LocalDockOccupiedWidthDp` 提供，其它窗口默认 0。
+- **P2-5 终端自动滚动在 2000 行后失效**：`LaunchedEffect` key 在 `lines.size` 上，环形缓冲满了
+  就不再变。现在 key 在单调的 `revision` 上，并且**只在用户已经贴底时**才跟随（往上翻不再
+  被下一次输出拽回底部）。
+- **P2-6 文件列表先截断再排序**：`.take(2000)` 在 `sortedWith` 之前 → 大文件夹看到的是任意
+  子集。现在先排序再取前 2000，并在列表顶部提示「只显示前 2000 项（共 N 项）」。
+- **P2-7 SQLite 替身的三个问题**：`openWritableDatabase` 加 `@Synchronized`（两个线程会开出
+  两条连接、`onCreate` 跑两次）；结果集物化上限 50 000 行（以前无上限，一次误写 `SELECT *`
+  就是 OOM）；`last_insert_rowid` 拿不到时返回 **-1** 而不是自造一个不存在的行号。
+- **P2-8 `ToastHelper.dropped` 永远是 0**：`DiscardPolicy()` 静默丢弃 → 现在用自定义拒绝
+  处理器计数并写日志（第一次 + 每 20 次），桌面设置的诊断数字是真的。
+- **P2-9 崩溃对话框文案**：会话中途崩溃不再说「Minis 启动失败」，按 phase 取标题
+  （启动失败 / 遇到问题已退出）。
+
+### 版本
+- 0.8.7 → **0.9.0**（`build.gradle.kts` 的 `version` / `packageVersion`、
+  `BuildConfig.VERSION_NAME = "0.9.0"`、`BuildConfig.VERSION_CODE = 900`）。未打 tag：
+  发布流程单独走。
+
 ## [v0.8.7] — 2026-12-10
 
 P2 收尾批次：修完审计 A 的窗口/通知项、审计 B 的 dock 项、审计 C 的 shim 项。全部是
