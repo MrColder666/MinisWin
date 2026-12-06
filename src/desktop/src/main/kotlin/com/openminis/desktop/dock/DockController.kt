@@ -245,7 +245,7 @@ object DockController {
 
     // -- Persistence -----------------------------------------------------------
 
-    private val prefsFile: File get() = AppPaths.config.resolve("dock.txt")
+    private val prefsFile: File get() = AppPaths.config.resolve("dock.txt").toFile()
 
     private fun load(): DockState {
         val defaults = DockState()
