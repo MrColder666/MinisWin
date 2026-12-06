@@ -28,12 +28,14 @@ import java.io.File
  *    directories the rest of the app uses (nothing is lazily faked — a failure
  *    surfaces as the exception the caller would get on Android).
  *
- * It extends [Context] because the ported code casts a `Context` to it. On this
- * platform that cast yields null (the real context is `DesktopContext`), which is
- * why every caller upstream already treats the result as nullable and why no
- * behaviour is hidden behind it here.
+ * It is an [android.app.Application] (our shim subclass) for the same reason the
+ * ported code casts a `Context` to it — `context.applicationContext as MinisApp` —
+ * and because `DesktopVmFactory` hands it to ViewModels with an `Application`
+ * constructor. `android.app.Application` extends the `Context` shim, so every
+ * existing `as MinisApp` / `as Context` cast keeps working; there is no separate
+ * Application instance, this object is the one Application-like context.
  */
-object MinisApp : Context() {
+object MinisApp : android.app.Application() {
 
     private const val TAG = "MinisApp"
 

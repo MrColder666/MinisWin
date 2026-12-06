@@ -13,7 +13,7 @@ plugins {
 }
 
 group = "com.openminis"
-version = "0.8.1"
+version = "0.8.2"
 
 // The upstream UI libraries pull kotlin-stdlib 2.4.x, whose metadata a 2.2.20
 // compiler refuses to read. Pin the stdlib (and drop the legacy jdk7/jdk8
@@ -141,6 +141,30 @@ val syncUpstream = tasks.register<Sync>("syncUpstream") {
                     "create(modelClass: kotlin.reflect.KClass<T>, extras: androidx.lifecycle.viewmodel.CreationExtras): T",
                 )
                 .replace("::class.java]", "::class]")
+        }
+
+        // Fourth-and-a-half rewrite: ViewModels that are built with no factory.
+        //
+        // `viewModel()` without a factory uses the owner's default factory — for
+        // a nav destination that is the back stack entry's own, which on this
+        // platform is *not* one of the factories rewritten above. Its
+        // `create(modelClass, extras)` is the default body of
+        // `ViewModelProvider.Factory` and throws
+        //   "`Factory.create(String, CreationExtras)` is not implemented. …"
+        // (lifecycle-viewmodel-desktop 2.9.x; the message text is shared with the
+        // platforms that have a String overload, this one has not). The result in
+        // a live app: tapping "Restore from backup" killed the composition and the
+        // screen never worked again.
+        //
+        // The four upstream call sites that pass no factory now pass ours, which
+        // implements the KClass overload for real (Application → Context → no-arg
+        // constructors). The 22 sites that already pass a factory are untouched:
+        // this only rewrites the literal empty argument list.
+        rewriteAll("viewmodel-no-factory") { text ->
+            text.replace(
+                "= viewModel()",
+                "= viewModel(factory = com.openminis.desktop.compat.DesktopVmFactory)",
+            )
         }
 
         // Fifth rewrite: PlatformTextStyle.
@@ -403,7 +427,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Minis"
-            packageVersion = "0.8.1"
+            packageVersion = "0.8.2"
             description = "Minis for Windows"
             vendor = "OpenMinis (GPLv3)"
             // Chromium ships inside the image: <root>/windows/** is merged into

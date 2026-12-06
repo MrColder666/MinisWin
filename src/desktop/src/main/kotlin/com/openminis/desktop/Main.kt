@@ -10,6 +10,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.painter.BitmapPainter
@@ -21,12 +22,15 @@ import androidx.compose.ui.window.rememberWindowState
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
 import com.openminis.app.MinisApp
+import com.openminis.app.i18n.Strings
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.ui.navigation.AppNavigation
 import com.openminis.app.ui.navigation.Routes
 import com.openminis.app.ui.theme.MinisTheme
 import com.openminis.desktop.dock.DockPanel
+import com.openminis.desktop.platform.AppContext
 import com.openminis.desktop.platform.AppIcon
+import com.openminis.desktop.platform.DesktopAppearance
 import com.openminis.desktop.platform.ComputerUse
 import com.openminis.desktop.platform.FilePickers
 import com.openminis.desktop.system.DesktopSettingsScreen
@@ -64,6 +68,10 @@ fun main(args: Array<String>) {
     // click, a second Start-Menu launch) — nothing else to start.
     if (!SystemIntegration.install(args)) return
 
+    // Settings → Appearance is the app's own preference file; read it before the
+    // first frame and follow it afterwards (MinisTheme below is driven by it).
+    DesktopAppearance.install(AppContext)
+
     // Upstream picks files through SAF; on the desktop this installs the
     // native Windows dialogs behind that contract.
     FilePickers.install()
@@ -89,6 +97,27 @@ private fun runApp() = application {
     // wrapped once and remembered instead of per recomposition.
     val windowIcon = remember { AppIcon.load()?.let { BitmapPainter(it) } }
 
+    // Settings → Appearance, lifted to the top. These are Compose states: the
+    // preference listener in DesktopAppearance bumps them and both windows
+    // recompose, so a theme/font/language change is visible immediately instead
+    // of after a restart (v0.8.1 hardcoded dark and ignored all three).
+    val darkTheme by DesktopAppearance.darkTheme
+    val fontScale by DesktopAppearance.fontScale
+    // Reading the language revision here also remounts the shell below when the
+    // language changes: every `stringResource` subscribes on its own, and this
+    // key covers the labels a screen captured in `remember { }` before the change.
+    val languageTag = Strings.activeTag
+    val languageRevision = Strings.revision
+    LaunchedEffect(Unit) {
+        // Theme = "System": Windows can switch at sunset (or on a schedule), and
+        // nothing notifies a non-Activity process. Poll while the app runs; the
+        // query itself is coalesced and runs off the UI thread.
+        while (true) {
+            DesktopAppearance.refreshSystemTheme()
+            kotlinx.coroutines.delay(30_000)
+        }
+    }
+
     Window(
         // Decision #3: hide to the tray by default, really exit when the user
         // turned that off (or when there is no tray to hide into).
@@ -103,8 +132,17 @@ private fun runApp() = application {
         LaunchedEffect(window) {
             WindowController.attach(window, exit)
             SystemIntegration.onWindowReady()
+            // A real-machine nicety: coming back to the window is the moment the
+            // user expects the system theme to have been re-read.
+            window.addWindowFocusListener(object : java.awt.event.WindowFocusListener {
+                override fun windowGainedFocus(e: java.awt.event.WindowEvent?) {
+                    DesktopAppearance.refreshSystemTheme()
+                }
+
+                override fun windowLostFocus(e: java.awt.event.WindowEvent?) = Unit
+            })
         }
-        MinisTheme(darkTheme = true) {
+        MinisTheme(darkTheme = darkTheme, fontScale = fontScale) {
             // Settings > About's "Check for updates automatically" switch and
             // the update badge. Upstream hooks the process lifecycle from
             // Application.onCreate; the desktop has one window for the life of
@@ -137,9 +175,15 @@ private fun runApp() = application {
                 WindowController.consumeNavRequest(request.seq)
             }
 
-            Box(Modifier.fillMaxSize()) {
-                DesktopShell(navController)
-                NotificationBanner(Modifier.align(Alignment.TopCenter))
+            // Re-keyed on the language: a change remounts the shell once, so
+            // even a label a screen captured in `remember { }` comes back in the
+            // new language. The NavHost keeps its own controller, so the visible
+            // screen stays the one the user was on.
+            key(languageTag, languageRevision) {
+                Box(Modifier.fillMaxSize()) {
+                    DesktopShell(navController)
+                    NotificationBanner(Modifier.align(Alignment.TopCenter))
+                }
             }
         }
     }
@@ -155,7 +199,7 @@ private fun runApp() = application {
             icon = windowIcon,
             state = rememberWindowState(size = DpSize(580.dp, 780.dp)),
         ) {
-            MinisTheme(darkTheme = true) {
+            MinisTheme(darkTheme = darkTheme, fontScale = fontScale) {
                 DesktopSettingsScreen()
             }
         }

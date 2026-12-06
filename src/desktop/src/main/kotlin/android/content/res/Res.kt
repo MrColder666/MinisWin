@@ -19,7 +19,8 @@ open class Resources(private val context: Context? = null) {
 
     open val displayMetrics: DisplayMetrics = DisplayMetrics()
 
-    open fun getString(resId: Int): String = com.openminis.app.R.strings[resId] ?: ""
+    /** Resolved through the app's string tables (Settings → Appearance → Language). */
+    open fun getString(resId: Int): String = com.openminis.app.i18n.Strings.text(resId)
 
     open fun getString(resId: Int, vararg formatArgs: Any?): String =
         runCatching { String.format(getString(resId), *formatArgs) }.getOrDefault(getString(resId))

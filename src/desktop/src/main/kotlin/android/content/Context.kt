@@ -27,14 +27,27 @@ open class Context {
     open val noBackupFilesDir: File = root().resolve("no_backup").toFile()
     open val externalCacheDir: File? = root().resolve("external_cache").toFile()
 
-    private val prefs = HashMap<String, SharedPreferences>()
+    /**
+     * One `SharedPreferences` per name for the whole process, not per Context.
+     *
+     * Android has a single Application Context, so a listener registered on it
+     * sees every write. The desktop has several Context objects ([applicationContext]
+     * returns `MinisApp`, the UI reads `DesktopContext`), and a per-instance map
+     * gave each of them its own copy of the same file: a write through one was
+     * invisible to a listener on another, and whichever instance saved last
+     * overwrote the rest. The appearance plumbing depends on the shared instance
+     * (Settings → Appearance writes, the root composition listens), so the map
+     * is process-wide, keyed by name — the same contract Android gives.
+     */
+    open fun getSharedPreferences(name: String, mode: Int): SharedPreferences = synchronized(sharedPrefs) {
+        sharedPrefs.getOrPut(name) { FileSharedPreferences(root().resolve("prefs/$name.json").toFile()) }
+    }
 
-    open fun getSharedPreferences(name: String, mode: Int): SharedPreferences =
-        prefs.getOrPut(name) { FileSharedPreferences(root().resolve("prefs/$name.json").toFile()) }
+    open fun deleteSharedPreferences(name: String): Boolean =
+        synchronized(sharedPrefs) { sharedPrefs.remove(name) != null }
 
-    open fun deleteSharedPreferences(name: String): Boolean = prefs.remove(name) != null
-
-    open fun getString(resId: Int): String = com.openminis.app.R.strings[resId] ?: ""
+    /** Reads through the app's string tables, so the chosen language applies here too. */
+    open fun getString(resId: Int): String = com.openminis.app.i18n.Strings.text(resId)
 
     open fun getString(resId: Int, vararg formatArgs: Any?): String =
         runCatching { String.format(getString(resId), *formatArgs) }.getOrDefault(getString(resId))
@@ -181,6 +194,9 @@ open class Context {
         const val MODE_WORLD_WRITEABLE = 1
 
         /** %LOCALAPPDATA%\Minis, or ~/.minis off Windows. */
+        /** Process-wide preference stores, one per name (see [getSharedPreferences]). */
+        private val sharedPrefs = HashMap<String, SharedPreferences>()
+
         fun root(): java.nio.file.Path =
             java.nio.file.Paths.get(
                 System.getenv("LOCALAPPDATA") ?: System.getProperty("user.home"),

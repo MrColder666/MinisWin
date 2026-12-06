@@ -1,5 +1,39 @@
 # Changelog
 
+## [v0.8.2] — 2026-12-06
+
+两个装完之后才暴露的运行时 bug：一个按钮永远失败，一个设置页完全无效。
+
+### 修复
+- **「从备份恢复」点了就死**：`viewModel()` 不带工厂时走导航返回栈的默认工厂，而
+  `lifecycle-viewmodel-desktop 2.9.x` 的 `ViewModelProvider.Factory` 只有一个成员
+  `create(modelClass: KClass<T>, extras: CreationExtras)`，默认实现直接抛
+  `Factory.create(String, CreationExtras) is not implemented…`。异常从组合里抛出，整个界面失去响应。
+  新增 `com.openminis.desktop.compat.DesktopVmFactory`（实现该 KClass 重载：Application 构造 →
+  Context 构造 → 无参构造，失败时异常里点名是哪个 ViewModel），并在 `:syncUpstream` 里把 4 处
+  无工厂的 `= viewModel()` 改写成显式传工厂（另外 22 处已带工厂的不动）。覆盖的页面：
+  备份恢复、rclone 目标、恢复服务器、Rootfs 管理。
+- **设置 → 外观改了没用**：`Main.kt` 把 `MinisTheme(darkTheme = true)` 写死，从不读偏好。
+  现在主题 / 字号 / 语言都从 `appearance_prefs` 提升到根组合的 Compose state，
+  改完立即生效，不用重启：
+  - 主题：0 跟随系统时读 Windows 自己的 `HKCU\…\Themes\Personalize\AppsUseLightTheme`
+    （`reg.exe`，2 秒合并缓存 + 1.5 秒硬超时 + 管道输出不弹控制台，读不到就当深色），
+    窗口重新获得焦点或每 ~30 秒重读一次；1 浅色 / 2 深色直接生效。
+  - 字号：`fontScaleForLevel(KEY_FONT_APP_BASE)` 传给 `MinisTheme(fontScale = …)`。
+  - 语言：`KEY_LANGUAGE` 变化时 `Locale.setDefault(...)` 并 bump 一个 Compose state，
+    `stringResource` / `Context.getString` 都改走新的 `com.openminis.app.i18n.Strings`，
+    逐条回退英文；界面随即整屏重读，不用重启。`""` 跟随系统语言。
+
+### 新增
+- **22 个语言的字符串表**：`src/desktop/port/gen_r.py` 从 `res/values*/` 生成
+  `com.openminis.app.R`（id + 英文表 + 本地化索引）和 `com.openminis.app.rlocale` 下的
+  每语言表（cs / de / es / fa / fil / fr / hr / hu / id / it / ja / ko / ms / nl / pl /
+  pt-BR / ro / ru / th / tr / zh / zh-Hant），`--check` 可校验是否过期。
+  顺带修好三个老问题：生成器不再双重转义 `\'` `\"`（界面里曾显示成 `You\'re`）、
+  `\n` 现在是真的换行、`pluralStringResource` 之前对多语言复数返回空串。
+- 桌面构建的 Windows 专属文案（更新页的 “Windows installer” / “下载的 MSI”）现在是生成器里
+  显式声明的覆盖项，不再靠手改生成文件。
+
 ## [v0.8.1] — 2026-12-06
 
 ### 修复
