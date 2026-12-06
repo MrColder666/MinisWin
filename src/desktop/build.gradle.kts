@@ -342,6 +342,17 @@ val syncUpstream = tasks.register<Sync>("syncUpstream") {
  * version 152.0.6:
  *   me.friwi:jcef-natives-windows-amd64:jcef-17e805a+cef-152.0.6+g708dc14+chromium-152.0.7977.83
  */
+/**
+ * `-PskipChromium=true` builds the app WITHOUT the embedded Chromium bundle.
+ *
+ * The bundle is 371 MB of the ~400 MB image, and on a slow uplink it dominates
+ * the install. The app already degrades honestly when Chromium cannot start
+ * ("Chromium could not start: …", with the system browser as the fallback), so
+ * this image is used for testing everything else — the agent, the tools, the
+ * backup screens, the shell, the notifications.
+ */
+val skipChromium = providers.gradleProperty("skipChromium").isPresent
+
 val jcefVersion = "152.0.6"
 val jcefPlatform = "windows-amd64"
 val jcefNativesTag = "jcef-17e805a+cef-152.0.6+g708dc14+chromium-152.0.7977.83"
@@ -351,6 +362,7 @@ val jcefAppResourcesDir = layout.buildDirectory.dir("jcef-app-resources")
 
 val fetchJcefNatives = tasks.register("fetchJcefNatives") {
     group = "jcef"
+    onlyIf { !skipChromium }
     description = "Fetch the JCEF native bundle jar (~170 MB) from Maven Central into build/jcef-cache."
     val jar = jcefNativesJar.get().asFile
     outputs.file(jar)
@@ -426,6 +438,7 @@ val fetchJcefNatives = tasks.register("fetchJcefNatives") {
 /** The natives jar holds exactly one entry: the .tar.gz with the whole Chromium bundle. */
 val unpackJcefNatives = tasks.register<Copy>("unpackJcefNatives") {
     group = "jcef"
+    onlyIf { !skipChromium }
     description = "Extract the .tar.gz out of the JCEF natives jar."
     dependsOn(fetchJcefNatives)
     from(zipTree(jcefNativesJar))
@@ -436,6 +449,7 @@ val unpackJcefNatives = tasks.register<Copy>("unpackJcefNatives") {
 /** build/jcef == the directory jcefmaven would have produced on its own first launch. */
 val unpackJcefBundle = tasks.register<Copy>("unpackJcefBundle") {
     group = "jcef"
+    onlyIf { !skipChromium }
     description = "Unpack the Chromium bundle into build/jcef (jcefmaven's install dir)."
     dependsOn(unpackJcefNatives)
     val archive = layout.buildDirectory
@@ -454,6 +468,7 @@ val unpackJcefBundle = tasks.register<Copy>("unpackJcefBundle") {
 /** jpackage's appResourcesRootDir expects <root>/{common,<os-id>}; id for Windows is "windows". */
 val prepareJcefAppResources = tasks.register<Sync>("prepareJcefAppResources") {
     group = "jcef"
+    onlyIf { !skipChromium }
     description = "Lay the Chromium bundle out for jpackage so it ships inside the app image."
     dependsOn(unpackJcefBundle)
     from(jcefBundleDir)
