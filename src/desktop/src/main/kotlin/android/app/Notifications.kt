@@ -239,21 +239,47 @@ open class NotificationManager {
  */
 object DesktopNotificationCenter {
 
-    data class Item(val tag: String?, val id: Int, val title: CharSequence?, val text: CharSequence?)
+    /**
+     * [channelId], [category] and [sessionId] are what the desktop notifier needs
+     * to route a post to the right Windows toast: upstream's three channels have
+     * fixed ids (`minis_user_ask`, `minis_config_confirm`,
+     * `minis_task_completed`) and both chat-scoped notifiers carry the
+     * conversation in the content intent's `minis://session/<id>` data, so a
+     * click lands in the right chat without any extra plumbing at the call site.
+     */
+    data class Item(
+        val tag: String?,
+        val id: Int,
+        val title: CharSequence?,
+        val text: CharSequence?,
+        val channelId: String? = null,
+        val category: String? = null,
+        val sessionId: String? = null,
+    )
 
     private val listeners = mutableListOf<(List<Item>) -> Unit>()
+    private val itemListeners = mutableListOf<(Item) -> Unit>()
     private val items = LinkedHashMap<String, Item>()
 
     val current: List<Item> get() = synchronized(items) { items.values.toList() }
 
     fun post(tag: String?, id: Int, notification: Notification) {
-        val item = Item(tag, id, notification.contentTitle, notification.contentText)
+        val item = Item(
+            tag = tag,
+            id = id,
+            title = notification.contentTitle,
+            text = notification.contentText,
+            channelId = notification.channelId,
+            category = notification.category,
+            sessionId = sessionIdOf(notification),
+        )
         val snapshot = synchronized(items) {
             items["${tag ?: ""}#$id"] = item
             items.values.toList()
         }
         println("[notification] ${item.title ?: ""} — ${item.text ?: ""}")
         listeners.toList().forEach { runCatching { it(snapshot) } }
+        itemListeners.toList().forEach { runCatching { it(item) } }
     }
 
     fun dismiss(tag: String?, id: Int) {
@@ -268,6 +294,29 @@ object DesktopNotificationCenter {
     }
 
     fun removeListener(listener: (List<Item>) -> Unit) { listeners -= listener }
+
+    /** Per-post callback (title, body, channel, session) — see [Item]. */
+    fun addItemListener(listener: (Item) -> Unit) {
+        itemListeners += listener
+    }
+
+    fun removeItemListener(listener: (Item) -> Unit) {
+        itemListeners -= listener
+    }
+
+    /**
+     * `minis://session/<id>` out of the notification's content intent, which is
+     * how upstream's notifiers name the conversation they are about.
+     */
+    private fun sessionIdOf(notification: Notification): String? {
+        val intent = notification.contentIntent?.sourceIntent ?: return null
+        val data = intent.data?.toString()
+        if (!data.isNullOrBlank() && data.startsWith("minis://session/")) {
+            val id = data.removePrefix("minis://session/").substringBefore('/').substringBefore('?')
+            if (id.isNotBlank()) return id
+        }
+        return intent.getExtras()?.getString("sessionId")?.takeIf { it.isNotBlank() }
+    }
 }
 
 /**
@@ -283,6 +332,14 @@ class PendingIntent private constructor(
     private val requestCode: Int,
     private val flags: Int,
 ) {
+
+    /**
+     * The intent this was built from. Used by [DesktopNotificationCenter] to
+     * recover the `minis://session/<id>` data a notification is about (the
+     * desktop has no foreign process to deliver the intent to, but the
+     * conversation id carried in it is exactly what a toast click needs).
+     */
+    val sourceIntent: Intent? get() = intent
 
     var component: android.content.ComponentName? = null
 

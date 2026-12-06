@@ -1,5 +1,63 @@
 # Changelog
 
+## [v0.8.0] — 2026-12-06
+
+Windows 系统集成：托盘常驻、关窗到托盘、开机自启、WinRT 通知（决策 #3 / #4 / #6 / #7 / #8 / #9）。
+新包 `com.openminis.desktop.system`，不改上游设置页——桌面外壳有自己的「桌面设置」窗口。
+
+### 新增
+- **系统托盘 `com.openminis.desktop.system.TrayIcon`**（决策 #3 / #9）：`java.awt.SystemTray` 常驻图标，
+  左键单击/双击 → 抬起并聚焦主窗口；右键菜单 **主窗口 / 新会话 / 终端 / 桌面设置 / 退出**。
+  终端和新会话都走既有表面：`DockController.openTerminal()`、`Routes.chat("__new__<uuid>")`。
+  图标随包（`resources/system/minis-tray-{16,32,64}.png`，由同目录 `make-tray-icon.py` 生成），
+  按 `SystemTray.getTrayIconSize()` 选最接近的尺寸；资源缺失时用同样的几何形状现画，绝不空白。
+- **关窗到托盘 + 单实例**（决策 #3）：`WindowController.onCloseRequested` 默认隐藏窗口（托盘不存在时才真退出），
+  `desktop.json` 的 `closeToTray` 可改成关窗即退出。窗口**保持 Windows 原生装饰**（决策 #1，没有 undecorated）。
+  单实例：`SingleInstance` 用 `config\instance.lock` 排他锁 + 回环端口转发，第二次启动把命令行参数交给已在运行的实例后退出。
+- **开机自启 `AutoStart`**（决策 #4）：`HKCU\Software\Microsoft\Windows\CurrentVersion\Run\Minis = "<Minis.exe>"`，
+  `reg.exe` + 参数数组（不经 `cmd.exe`，无注入面），路径加引号；读取时把值反查回来，
+  路径变了会显示「指向另一个路径」。开发运行（javaw.exe）直接说明不可用。
+- **WinRT 通知 `Notifier` + `ToastHelper`**（决策 #6 / #7 / #8）：
+  - 四类事件全接：**等你回答**（`UserAskCenter.asks`，含权限确认、`ConfigConfirmationGate` 的「需要你拍板」）、
+    **回合结束**（`SessionActivityTracker.activeSessions` 退出 + `AgentForegroundService.onWorkFinished`）、
+    **后台任务完成**（`AgentJobRegistry.completions` 的 DONE）、**错误失败**（FAILED / TIMEOUT / 回合以 `ToolOutcome.Error` 收尾）；
+    另接 `android.app.NotificationManager` 那条老路径（`DesktopNotificationCenter` 现在会给出 channel / category / 会话 id）。
+  - **只在应用不在前台时发**（决策 #7）：`ForegroundState` 实时问 AWT「本进程有没有显示且聚焦的窗口」，
+    前台时抑制并计数；被抑制的问题在窗口失焦那一刻补发（`rescan`）。
+  - **WinRT toast**：随包 `resources/system/toast.ps1` 用
+    `[Windows.UI.Notifications.ToastNotificationManager, …, ContentType=WindowsRuntime]` 手搓 toast XML，
+    带标题/正文/`launch` 参数和 **前往对话 / 忽略** 两个按钮；同脚本用 `IShellLink + IPropertyStore`
+    在开始菜单写带 `System.AppUserModel.ID` 的 `Minis.lnk`（Add-Type 被策略挡住时退回 WScript.Shell 的普通快捷方式）。
+    AUMID 落在 `%LOCALAPPDATA%\Minis\config\aumid.txt`。
+  - **点击回到对应会话**：toast 的 `launch`/按钮参数是 `minis:open/<sessionId>` / `minis:ignore/<sessionId>`；
+    应用未被运行时会以该参数启动，`SingleInstance` 转发给运行中的实例，`Notifier.handleActivation` 解析后
+    抬起窗口并 `navigate(Routes.chat(sessionId))`。
+  - **回退链**：toast → 托盘气泡（`TrayIcon.displayMessage`）→ 窗口内横幅（`NotificationBanner`），
+    每一步失败都记日志并在「桌面设置 → 诊断」里显示脚本的退出码/原话；通知链路坏掉不会崩应用。
+  - **不闪黑框 + 硬超时**：默认经 `wscript.exe`（GUI 子系统，window style 0）拉起 PowerShell，
+    单线程有界队列（队列满即丢弃并计数），注册 25 s / 发送 15 s 超时，超时即 kill 进程树。
+- **桌面设置窗口 `DesktopSettingsScreen`**（托盘 → 桌面设置）：关闭行为、开机自启（写完回读）、
+  通知总开关 + 四类分项 + 「只在前台不发」+ toast/隐藏控制台开关、测试通知、重新注册 AUMID、
+  以及一块诊断（托盘状态、前台判定、AUMID、快捷方式、辅助脚本路径、最近一次 toast/注册结果、通知计数、配置路径）。
+- 版本 0.7.0 → **0.8.0**（`build.gradle.kts` 的 `version` / `packageVersion`、
+  `BuildConfig.VERSION_NAME` / `VERSION_CODE = 800`）。
+
+### 变更
+- `Main.kt`：`main(args)` 先跑 `SystemIntegration.install(args)`（设置 / AUMID / 单实例 / 启动参数 / 通知源），
+  再由 `WindowController.attach` 装上托盘、焦点跟踪和退出动作；导航控制器由 `Main.kt` 自己 `rememberNavController()`
+  并传给 `AppNavigation`，托盘与通知只需投递一条路由。第二个顶层窗口（桌面设置）在同一 `application { }` 里声明。
+- `android/app/Notifications.kt`：`DesktopNotificationCenter` 的 `Item` 增加 `channelId` / `category` / `sessionId`
+  与 `addItemListener`（原有 `addListener` 不变），`PendingIntent` 暴露 `sourceIntent` 供取出 `minis://session/<id>`。
+- `com/openminis/app/service/AgentForegroundService.kt`：新增 `onWorkFinished` 钩子（`stopService` 时触发），
+  让走服务契约收尾的定时任务也能进通知链路。
+
+### 说明 / 限制
+- 上游后台通知走的是 `androidx.core.app.NotificationManagerCompat`，桌面替身只写日志；
+  本轮没有改那个文件（不在本任务的归属范围），改为直接订阅它背后的状态源（`UserAskCenter`、
+  `ConfigConfirmationGate`、`SessionActivityTracker`、`AgentJobRegistry`）——不会漏事件，也是通知能带会话 id 的原因。
+- 真实 Windows 上仍需人工确认的项见 `docs/DESKTOP-SYSTEM.md` 的「需要真机验证」。
+
+
 ## [v0.7.0] — 2026-12-06
 
 终端 / 浏览器 / 文件预览不再弹窗：右侧 dock 面板接管（决策 #2），Rootfs 入口在桌面端删除。

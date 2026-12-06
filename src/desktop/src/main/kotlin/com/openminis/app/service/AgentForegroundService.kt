@@ -35,6 +35,21 @@ object AgentForegroundService {
         private set
 
     /**
+     * Desktop notification hook — invoked when [stopService] ends the last
+     * registered piece of agent work.
+     *
+     * Upstream's own `SessionActivityTracker` calls [stopService] when the last
+     * chat stops; the desktop tracker does not (it owns the same state without
+     * the service plumbing), so `Notifier` installs this **in addition to**
+     * collecting `SessionActivityTracker.activeSessions`. The two are
+     * de-duplicated there, which means the scheduled-run path (which does go
+     * through the service contract, see `ScheduledAgentRunner`) still produces a
+     * 回合结束 notification even if its tracker transitions are missed.
+     */
+    @Volatile
+    var onWorkFinished: (() -> Unit)? = null
+
+    /**
      * Register background agent work. Returns true: on Windows the process is
      * not at risk of being reclaimed, which is the only thing the caller needs.
      */
@@ -47,9 +62,15 @@ object AgentForegroundService {
     }
 
     fun stopService(context: Context) {
+        val wasAlive = isAlive
         isAlive = false
         sessionCount = 0
         toolStatus = ""
+        if (wasAlive) {
+            // Never let a notification hook break the caller's teardown path.
+            runCatching { onWorkFinished?.invoke() }
+                .onFailure { android.util.Log.w(TAG, "onWorkFinished failed: ${it.message}") }
+        }
     }
 
     /**

@@ -1,0 +1,203 @@
+package com.openminis.desktop.system
+
+import androidx.compose.ui.awt.ComposeWindow
+import com.openminis.app.logging.AppLogger
+import com.openminis.app.ui.navigation.Routes
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.awt.Frame
+import java.awt.event.WindowAdapter
+import java.awt.event.WindowEvent
+import java.awt.event.WindowFocusListener
+import java.util.UUID
+import java.util.concurrent.atomic.AtomicLong
+import javax.swing.SwingUtilities
+
+/**
+ * The main window as the shell needs it: hide-to-tray, raise, single-window
+ * navigation, and a way for a toast click to land in the right conversation.
+ *
+ * **Decision #1 is not touched here.** The window keeps its Windows-native
+ * decorations — `Main.kt` creates it with `Window(...)` and no `undecorated`,
+ * so the title bar, the snap layouts, the DPI behaviour and the accessibility
+ * tree are all the operating system's. This object only adds the parts a native
+ * frame does not have: a close that hides instead of exits, a tray that can bring
+ * it back, and navigation requests from outside the composition.
+ *
+ * ### Navigation without touching upstream
+ * `AppNavigation` (an upstream file, compiled verbatim) accepts a
+ * `NavHostController`; `Main.kt` remembers one and passes it here. A tray menu or
+ * a toast click therefore becomes a [NavRequest] that `Main.kt`'s
+ * `LaunchedEffect` applies with `navigate(route)` — the same route strings the
+ * app itself uses (`Routes.chat("<sessionId>")`, `Routes.chat("__new__<uuid>")`).
+ * Nothing is faked and no upstream file is edited.
+ */
+object WindowController {
+
+    private const val TAG = "WindowController"
+
+    /** Where to go next; consumed exactly once by `Main.kt`. */
+    data class NavRequest(val route: String, val sessionId: String?, val seq: Long)
+
+    @Volatile
+    private var window: ComposeWindow? = null
+
+    @Volatile
+    private var exitAction: (() -> Unit)? = null
+
+    @Volatile
+    private var shownCloseHint = false
+
+    private val seq = AtomicLong()
+
+    private val _navRequest = MutableStateFlow<NavRequest?>(null)
+    val navRequest: StateFlow<NavRequest?> = _navRequest.asStateFlow()
+
+    val isAttached: Boolean get() = window != null
+
+    /**
+     * Called once from the composition (`LaunchedEffect(window)`), i.e. on the
+     * EDT with a real frame. Installs the tray icon, the focus tracking that
+     * decision #7 depends on, and the close behaviour.
+     */
+    fun attach(frame: ComposeWindow, exit: () -> Unit) {
+        if (window != null) return
+        window = frame
+        exitAction = exit
+
+        // Native decorations keep the exe's icon; this only matters for a
+        // `gradle run`, where there is no exe to take it from.
+        runCatching { frame.iconImage = java.awt.Toolkit.getDefaultToolkit().createImage(iconBytes()) }
+
+        frame.addWindowFocusListener(object : WindowFocusListener {
+            override fun windowGainedFocus(event: WindowEvent?) = ForegroundState.refresh()
+            override fun windowLostFocus(event: WindowEvent?) = ForegroundState.refresh()
+        })
+        frame.addWindowListener(object : WindowAdapter() {
+            override fun windowActivated(event: WindowEvent?) = ForegroundState.refresh()
+            override fun windowDeactivated(event: WindowEvent?) = ForegroundState.refresh()
+            override fun windowIconified(event: WindowEvent?) = ForegroundState.refresh()
+            override fun windowDeiconified(event: WindowEvent?) = ForegroundState.refresh()
+            override fun windowOpened(event: WindowEvent?) = ForegroundState.refresh()
+        })
+
+        ForegroundState.refresh()
+        TrayIcon.ensureInstalled { exit() }
+        AppLogger.info(TAG, "window attached; tray=${TrayIcon.statusText()}")
+    }
+
+    /**
+     * `onCloseRequest` of the window. Decision #3: close means "minimise to the
+     * tray" by default, with 桌面设置 able to switch to a real exit.
+     *
+     * The tray must actually exist for hiding to be safe — hiding with no icon
+     * would leave a running process the user cannot reach — so a failed tray
+     * install makes this exit.
+     */
+    fun onCloseRequested() {
+        val hide = DesktopSettings.current().closeToTray && TrayIcon.isInstalled
+        if (hide) {
+            hideToTray()
+        } else {
+            AppLogger.info(TAG, "close requested -> exit (closeToTray=${DesktopSettings.current().closeToTray}, tray=${TrayIcon.isInstalled})")
+            exit()
+        }
+    }
+
+    fun hideToTray() {
+        val frame = window ?: return
+        onEdt { runCatching { frame.isVisible = false } }
+        if (!shownCloseHint) {
+            shownCloseHint = true
+            // A hidden window cannot show a banner either, but it will be the
+            // first thing the user sees when they reopen — and it is the only
+            // honest explanation of "where did my app go".
+            Notifier.showBanner(
+                Notifier.Kind.TURN_END,
+                "Minis 仍在后台运行",
+                "已最小化到托盘（右下角图标）。右键托盘图标可以退出；也可以在 桌面设置 里改成关窗即退出。",
+                null,
+            )
+        }
+        AppLogger.info(TAG, "window hidden to tray")
+    }
+
+    /** Raise and focus. Safe from any thread; no-op before [attach]. */
+    fun show() {
+        val frame = window ?: return
+        onEdt {
+            runCatching {
+                if (!frame.isDisplayable) return@runCatching
+                frame.isVisible = true
+                if ((frame.extendedState and Frame.ICONIFIED) != 0) {
+                    frame.extendedState = frame.extendedState and Frame.ICONIFIED.inv()
+                }
+                frame.toFront()
+                frame.requestFocus()
+                // Windows will not hand the foreground to a background process
+                // through toFront() alone; a momentary always-on-top flip is the
+                // documented way to raise without stealing focus permanently.
+                frame.isAlwaysOnTop = true
+                frame.isAlwaysOnTop = false
+            }.onFailure { AppLogger.warning(TAG, "show failed: ${it.message}") }
+        }
+        ForegroundState.refresh()
+    }
+
+    fun toggle() {
+        val frame = window ?: return
+        val visibleAndActive = frame.isVisible && frame.isActive
+        if (visibleAndActive) hideToTray() else show()
+    }
+
+    /** Open an existing conversation (toast click, tray activation). */
+    fun openSession(sessionId: String) {
+        val id = sessionId.trim()
+        if (id.isEmpty()) return
+        request(Routes.chat(id), id)
+    }
+
+    /** 新会话: the same "fresh draft" route the app's own button uses. */
+    fun newSession() {
+        request(Routes.chat("__new__${UUID.randomUUID()}"), null)
+    }
+
+    fun openSettingsWindow() = DesktopSettingsWindow.open()
+
+    fun consumeNavRequest(requestSeq: Long) {
+        val current = _navRequest.value ?: return
+        if (current.seq == requestSeq) _navRequest.value = null
+    }
+
+    private fun request(route: String, sessionId: String?) {
+        AppLogger.info(TAG, "nav request -> $route")
+        _navRequest.value = NavRequest(route, sessionId, seq.incrementAndGet())
+    }
+
+    fun requestRoute(route: String) = request(route, null)
+
+    /** Real exit: drop the tray icon first, then let `application` end. */
+    fun exit() {
+        TrayIcon.uninstall()
+        val action = exitAction
+        onEdt {
+            if (action != null) {
+                runCatching { action() }.onFailure { AppLogger.warning(TAG, "exit failed: ${it.message}") }
+            } else {
+                // Before the composition is up (a very early failure): end the
+                // process the only way left.
+                runCatching { System.exit(0) }
+            }
+        }
+    }
+
+    private fun onEdt(block: () -> Unit) {
+        if (SwingUtilities.isEventDispatchThread()) block() else SwingUtilities.invokeLater(block)
+    }
+
+    /** The packaged icon for the dev-run frame; empty array is a valid no-op image. */
+    private fun iconBytes(): ByteArray = runCatching {
+        javaClass.getResourceAsStream("/system/minis-tray-64.png")?.use { it.readBytes() }
+    }.getOrNull() ?: ByteArray(0)
+}

@@ -7,25 +7,46 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
+import androidx.navigation.NavHostController
+import androidx.navigation.compose.rememberNavController
 import com.openminis.app.MinisApp
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.ui.navigation.AppNavigation
+import com.openminis.app.ui.navigation.Routes
 import com.openminis.app.ui.theme.MinisTheme
-import com.openminis.desktop.web.CefBrowserEngine
-import com.openminis.desktop.platform.ComputerUse
 import com.openminis.desktop.dock.DockPanel
+import com.openminis.desktop.platform.ComputerUse
 import com.openminis.desktop.platform.FilePickers
+import com.openminis.desktop.system.DesktopSettingsScreen
+import com.openminis.desktop.system.DesktopSettingsWindow
+import com.openminis.desktop.system.NotificationBanner
+import com.openminis.desktop.system.SystemIntegration
+import com.openminis.desktop.system.WindowController
+import com.openminis.desktop.web.CefBrowserEngine
 
 /**
  * The Windows app: the upstream navigation graph, rendered by Compose
  * Multiplatform. Every screen is upstream's own code — this file only opens
- * the window and hands the app-level repositories to the graph.
+ * the windows and hands the app-level repositories to the graph.
+ *
+ * Since v0.8.0 it is also the shell of `docs/DESKTOP-SHELL.md`: a resident tray
+ * icon (decision #3/#9), a close button that hides instead of exiting, WinRT
+ * toasts that land back in the right conversation (#6/#7/#8) and the desktop's
+ * own settings window (#4 lives there) — all of it in
+ * `com.openminis.desktop.system`, installed by [SystemIntegration.install]
+ * before the first frame.
+ *
+ * **The window keeps its native decorations** (decision #1): no `undecorated`,
+ * no custom title bar. What the tray adds is behaviour, not chrome.
  *
  * The window body is `[ AppNavigation | dock ]` in one `Row` (decision #2 of
  * `docs/DESKTOP-SHELL.md`): the right-hand dock for 终端 / 浏览器 / 文件 is a
@@ -33,7 +54,13 @@ import com.openminis.desktop.platform.FilePickers
  * covering it. `DockPanel` collapses to a 46 dp icon strip and remembers its
  * width, so the split is the user's to set and it survives a restart.
  */
-fun main() {
+fun main(args: Array<String>) {
+    // System shell first: settings, AUMID file, single instance, launch
+    // arguments, notification sources. A `false` return means a Minis is
+    // already running and this process just handed its arguments over (a toast
+    // click, a second Start-Menu launch) — nothing else to start.
+    if (!SystemIntegration.install(args)) return
+
     // Upstream picks files through SAF; on the desktop this installs the
     // native Windows dialogs behind that contract.
     FilePickers.install()
@@ -50,11 +77,23 @@ fun main() {
 }
 
 private fun runApp() = application {
+    val exit: () -> Unit = { exitApplication() }
+    val settingsVisible by DesktopSettingsWindow.visible.collectAsState()
+
     Window(
-        onCloseRequest = ::exitApplication,
+        // Decision #3: hide to the tray by default, really exit when the user
+        // turned that off (or when there is no tray to hide into).
+        onCloseRequest = { WindowController.onCloseRequested() },
         title = "Minis",
         state = rememberWindowState(size = DpSize(1180.dp, 820.dp)),
     ) {
+        // The frame exists only inside this scope: hand it to the shell once,
+        // which installs the tray icon, the focus tracking decision #7 needs
+        // and the exit action behind the tray's 退出.
+        LaunchedEffect(window) {
+            WindowController.attach(window, exit)
+            SystemIntegration.onWindowReady()
+        }
         MinisTheme(darkTheme = true) {
             // Settings > About's "Check for updates automatically" switch and
             // the update badge. Upstream hooks the process lifecycle from
@@ -69,7 +108,45 @@ private fun runApp() = application {
                 runCatching { com.openminis.app.data.UpdateAutoChecker.install(MinisApp) }
                     .onFailure { AppLogger.warning("Desktop", "auto update check not installed: ${it.message}") }
             }
-            DesktopShell()
+
+            // Tray menu / toast click / second launch → one place. The route
+            // strings are the app's own (`Routes.chat(id)`), so a notification
+            // lands exactly where tapping the session in the list would.
+            val navController = rememberNavController()
+            val navRequest by WindowController.navRequest.collectAsState()
+            LaunchedEffect(navRequest?.seq) {
+                val request = navRequest ?: return@LaunchedEffect
+                runCatching {
+                    navController.navigate(request.route) {
+                        popUpTo(Routes.SESSION_LIST) { inclusive = false }
+                        launchSingleTop = true
+                    }
+                }.onFailure {
+                    AppLogger.warning("Desktop", "navigate(${request.route}) failed: ${it.message}")
+                }
+                WindowController.consumeNavRequest(request.seq)
+            }
+
+            Box(Modifier.fillMaxSize()) {
+                DesktopShell(navController)
+                NotificationBanner(Modifier.align(Alignment.TopCenter))
+            }
+        }
+    }
+
+    // 桌面设置: the desktop's own settings surface (decision #3's close
+    // behaviour, #4 autostart, #6–#8 notifications). A second Compose `Window`
+    // must be declared inside this `application` block — that is the only way
+    // Compose Desktop allows a second top-level window.
+    if (settingsVisible) {
+        Window(
+            onCloseRequest = { DesktopSettingsWindow.close() },
+            title = "桌面设置 · Minis",
+            state = rememberWindowState(size = DpSize(580.dp, 780.dp)),
+        ) {
+            MinisTheme(darkTheme = true) {
+                DesktopSettingsScreen()
+            }
         }
     }
 }
@@ -80,9 +157,13 @@ private fun runApp() = application {
  * `BoxWithConstraints` is what the dock's drag handle needs — the width is a
  * fraction of the window, so the same 42 % works on a 1280×800 laptop and on a
  * 2560×1440 monitor.
+ *
+ * [navController] is owned here (not by `AppNavigation`'s default argument) so
+ * the tray and the notifier can navigate: they only publish a route into
+ * [WindowController], and this controller applies it.
  */
 @Composable
-private fun DesktopShell() {
+private fun DesktopShell(navController: NavHostController) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val windowWidth = maxWidth
         Row(Modifier.fillMaxSize()) {
@@ -93,6 +174,7 @@ private fun DesktopShell() {
                     skillRepository = MinisApp.skillRepository,
                     mcpRepository = MinisApp.mcpRepository,
                     memoryRepository = MinisApp.memoryRepository,
+                    navController = navController,
                 )
             }
             DockPanel(containerWidth = windowWidth)
