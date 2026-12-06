@@ -10,7 +10,7 @@ It is free, and fully open source.
 
 
 Official website: **[openminis.app](https://openminis.app)**
-Original Repo: **[Openminis/OpenMinis]([https://openminis.app](https://github.com/OpenMinis/OpenMinis ))**
+Original Repo: **[Openminis/OpenMinis](https://github.com/OpenMinis/OpenMinis)**
 ## What it does
 
 | | |
@@ -44,7 +44,7 @@ media downloads, health analysis, cloud APIs and more.
 
 ## Acknowledgements
 
-OpenMinis Desktop is based on the original OpenMinis repo: **[Openminis/OpenMinis]([https://openminis.app](https://github.com/OpenMinis/OpenMinis ))**
+OpenMinis Desktop is based on the original OpenMinis repo: **[Openminis/OpenMinis](https://github.com/OpenMinis/OpenMinis)**
 versions and license terms, is in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 
