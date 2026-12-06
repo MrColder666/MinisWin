@@ -13,7 +13,7 @@ plugins {
 }
 
 group = "com.openminis"
-version = "0.9.1"
+version = "0.9.2"
 
 // The upstream UI libraries pull kotlin-stdlib 2.4.x, whose metadata a 2.2.20
 // compiler refuses to read. Pin the stdlib (and drop the legacy jdk7/jdk8
@@ -251,6 +251,36 @@ val syncUpstream = tasks.register<Sync>("syncUpstream") {
                     "create(KClass, extras) throws \"Factory.create(String, CreationExtras) is not " +
                     "implemented\" and kills the screen.\n  " + leftovers.joinToString("\n  "),
             )
+        }
+
+        // Ninth rewrite: the log file's encoding.
+        //
+        // `AppLogger` opens its daily log with `PrintWriter(FileWriter(file, true))`,
+        // and `FileWriter` uses the PLATFORM DEFAULT charset — GBK on a Chinese
+        // Windows, UTF-8 on an English one. So the same log file is readable on
+        // the machine that wrote it and mojibake everywhere else (observed:
+        // "tray=δ��װ����δ��ʼ��" in the file the user was asked to send).
+        //
+        // The log file is UTF-8 everywhere, always: the writer is replaced with
+        // an explicit UTF-8 OutputStreamWriter and the two imports it needs are
+        // inserted. Nothing else about the logger changes.
+        rewriteAll("logfile-utf8") { text ->
+            if (!text.contains("PrintWriter(FileWriter(file, true))")) return@rewriteAll text
+            var out = text.replace(
+                "PrintWriter(FileWriter(file, true))",
+                "PrintWriter(OutputStreamWriter(FileOutputStream(file, true), StandardCharsets.UTF_8))",
+            )
+            val needed = listOf(
+                "import java.io.OutputStreamWriter",
+                "import java.nio.charset.StandardCharsets",
+            ).filter { !out.contains(it) }
+            if (needed.isNotEmpty()) {
+                val pkgEnd = out.indexOf('\n', out.indexOf("package "))
+                if (pkgEnd >= 0) {
+                    out = out.substring(0, pkgEnd + 1) + needed.joinToString("\n") + "\n" + out.substring(pkgEnd + 1)
+                }
+            }
+            out
         }
 
         // Fifth rewrite: PlatformTextStyle.
@@ -548,7 +578,7 @@ compose.desktop {
             // from the IDE but every SQLite open fails inside the installed image.
             modules("java.sql", "jdk.unsupported")
             packageName = "Minis"
-            packageVersion = "0.9.1"
+            packageVersion = "0.9.2"
             description = "Minis for Windows"
             vendor = "OpenMinis (GPLv3)"
             // Chromium ships inside the image: <root>/windows/** is merged into

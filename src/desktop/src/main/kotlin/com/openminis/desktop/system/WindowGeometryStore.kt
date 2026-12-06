@@ -42,9 +42,25 @@ import java.io.File
  * ```
  *
  * The file is read and written as a whole `JSONObject` so a future key can be
- * added without migrating anything. A saved rectangle that no longer touches a
- * monitor (the second screen was unplugged, the resolution changed) is ignored
- * as a *position* — the size is kept, the placement falls back to the OS.
+ * added without migrating anything.
+ *
+ * ## v0.9.2: the rectangle is clamped, not trusted and not dropped
+ *
+ * v0.9.1 only asked "does the saved position still touch a monitor?" and, when
+ * it did not, ignored the position. That misses the rectangle that *partly*
+ * overlaps the screen, which is the one users create: drag the window so 60 px
+ * of it are past the left edge (or let a maximised frame's `-8` bounds be saved),
+ * and the layout comes back with its leftmost column — the sidebar header, the
+ * onboarding cards — sliced off at `x = 0`, with the rest of the window still
+ * "on screen" so nothing complains.
+ *
+ * So [restore] now guarantees, for the size [clampSize] already reduced to fit
+ * the work area, that the whole rectangle is inside that work area; [save] clamps
+ * the same way before it writes, so a bad rectangle can never become the next
+ * launch's input; and [ensureVisible] checks the frame AWT actually produced
+ * once, on first show and after a re-show from the tray. A window dragged
+ * off-screen therefore always comes back visible, at the size the user chose, one
+ * edge in from where it was — not centred, not resized.
  */
 object WindowGeometryStore {
 
@@ -126,6 +142,15 @@ object WindowGeometryStore {
      * True when [position] still lands on a monitor. A saved x/y from a screen
      * that is gone would otherwise put the window off-screen with no way back —
      * `rememberWindowState` trusts what it is given.
+     *
+     * v0.9.2: this is now **diagnostic only**. It used to be the *gate* — a
+     * position that failed it was dropped and the OS placed the window — which
+     * missed the case that actually happened on a real machine: a rectangle that
+     * is only *partly* off-screen (a title bar at `y < 0` from a maximised
+     * frame's `-8`, or `x = -45` from a drag) passed the probe at `x+40, y+12`
+     * and was restored as-is, with the leftmost column of the UI sliced off at
+     * `x = 0`. [clampPosition] fixes the rectangle itself, so every saved
+     * position is now used *and* made visible instead of being thrown away.
      */
     fun isOnScreen(position: WindowPosition): Boolean = runCatching {
         val x = position.x.value
@@ -140,6 +165,117 @@ object WindowGeometryStore {
             bounds.intersects(probe) || bounds.contains(probe)
         }
     }.getOrDefault(true)
+
+    /**
+     * [position] moved so that the whole [size] rectangle is inside [bounds].
+     *
+     * The rule for a restored window (v0.9.2):
+     *
+     * ```
+     * x ∈ [bounds.x, bounds.x + bounds.width  - visibleWidth ]   // never left of the work area
+     * y ∈ [bounds.y, bounds.y + bounds.height - visibleHeight]   // never above it (y ≥ 0)
+     * ```
+     *
+     * where `visible*` is the window's own size capped at the work area, so a
+     * rectangle *larger* than the screen keeps its top-left corner on screen
+     * instead of producing an inverted range. The **size is not changed here** —
+     * [clampSize] has already shrunk anything oversized — and the position is
+     * only moved, never scaled, so a window the user dragged mostly off the right
+     * edge comes back at the right edge with the size they chose.
+     *
+     * Deliberately *not* "centre it": a window that was 20 px off-screen should
+     * come back 20 px in, not jump to the middle of the monitor.
+     */
+    fun clampPosition(
+        size: DpSize,
+        position: WindowPosition,
+        bounds: Rectangle = maximumBounds(),
+    ): WindowPosition {
+        val width = size.width.value
+        val height = size.height.value
+        val visibleWidth = width.coerceAtMost(bounds.width.toFloat())
+        val visibleHeight = height.coerceAtMost(bounds.height.toFloat())
+        val minX = bounds.x.toFloat()
+        val minY = bounds.y.toFloat()
+        val maxX = (bounds.x + bounds.width).toFloat() - visibleWidth
+        val maxY = (bounds.y + bounds.height).toFloat() - visibleHeight
+        val x = position.x.value.coerceIn(minX, maxX.coerceAtLeast(minX))
+        val y = position.y.value.coerceIn(minY, maxY.coerceAtLeast(minY))
+        return WindowPosition(x.dp, y.dp)
+    }
+
+    /**
+     * The same clamp in AWT units, for a frame that is already on screen.
+     *
+     * `maximumWindowBounds` and AWT's `Frame.bounds` are both in Java2D user
+     * space (the display scale is already applied to both), so they are directly
+     * comparable — see the class comment.
+     *
+     * **Multi-monitor caveat (documented, not solved):** this uses the *primary*
+     * work area, so on a two-monitor desk a window that legitimately lives on the
+     * secondary screen would be pulled onto the primary if it does not overlap
+     * the primary work area. That is why it is only applied when the rectangle is
+     * *entirely* outside every screen (`intersectsNoScreen`) or when the caller
+     * explicitly asks for it at startup — never on a routine move. Doing it right
+     * needs per-device `GraphicsConfiguration` work areas plus the DPI of the
+     * configuration under the window, which is out of scope for this fix; the
+     * single-monitor case (every machine this was reported on) is exact.
+     */
+    fun clampRectangle(rectangle: Rectangle, bounds: Rectangle = maximumBounds()): Rectangle {
+        val width = rectangle.width.coerceAtMost(bounds.width).coerceAtLeast(200)
+        val height = rectangle.height.coerceAtMost(bounds.height).coerceAtLeast(160)
+        val maxX = bounds.x + bounds.width - width
+        val maxY = bounds.y + bounds.height - height
+        val x = rectangle.x.coerceIn(bounds.x, maxX.coerceAtLeast(bounds.x))
+        val y = rectangle.y.coerceIn(bounds.y, maxY.coerceAtLeast(bounds.y))
+        return Rectangle(x, y, width, height)
+    }
+
+    /** True when [rectangle] shares no pixel with any screen device. */
+    private fun intersectsNoScreen(rectangle: Rectangle): Boolean = runCatching {
+        val devices = GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices
+        if (devices.isEmpty()) return false
+        devices.none { it.defaultConfiguration.bounds.intersects(rectangle) }
+    }.getOrDefault(false)
+
+    /**
+     * Makes a **non-maximised** frame visible, exactly once, when it is not.
+     *
+     * The second half of the v0.9.2 fix. [restore] clamps what the app *asks*
+     * for, but by then Compose has already applied it through `windowState` and
+     * Windows may have adjusted it (a DPI change, a snap, a saved `-8`); this is
+     * the check on what the frame *got*. It is called once on `windowOpened` and
+     * again after a re-show from the tray, and it is deliberately a no-op in the
+     * common case:
+     *
+     *  - never runs on a maximised frame (`MAXIMIZED_BOTH`) — resizing or moving
+     *    one is exactly what un-maximises it, which is defect 1's mechanism
+     *    (see `WindowController.forceRepaint`);
+     *  - never moves a frame that is fully inside the work area;
+     *  - never moves a frame that is on another monitor (`intersectsNoScreen`).
+     *
+     * @return true when the frame was moved (and the caller should log it).
+     */
+    fun ensureVisible(frame: java.awt.Frame, reason: String): Boolean = runCatching {
+        if (!frame.isDisplayable) return false
+        if ((frame.extendedState and java.awt.Frame.MAXIMIZED_BOTH) != 0) return false
+        val bounds = maximumBounds()
+        val current = frame.bounds
+        val fits = bounds.contains(current)
+        if (fits) return false
+        if (!intersectsNoScreen(current) && !bounds.intersects(current)) return false
+        val clamped = clampRectangle(current, bounds)
+        if (clamped == current) return false
+        frame.bounds = clamped
+        AppLogger.info(
+            TAG,
+            "frame $current was outside the work area $bounds ($reason); clamped to $clamped",
+        )
+        true
+    }.onFailure {
+        AppLogger.warning(TAG, "could not verify the frame's position ($reason): ${it.message}")
+    }.getOrDefault(false)
+
 
     // -- Persistence ------------------------------------------------------------
 
@@ -163,15 +299,26 @@ object WindowGeometryStore {
             }
             val x = window.optDouble("x", Double.NaN)
             val y = window.optDouble("y", Double.NaN)
+            // v0.9.2: a saved position is *clamped*, never dropped. Dropping it
+            // (the v0.9.1 behaviour) meant "the user's window position is
+            // forgotten whenever the rectangle is off-screen", and the case that
+            // actually broke — a rectangle that is only partly off-screen — was
+            // not dropped at all: it was restored as-is and clipped at x = 0.
             val position = if (x.isFinite() && y.isFinite()) {
-                WindowPosition(x.toFloat().dp, y.toFloat().dp).takeIf { isOnScreen(it) }
-                    ?: run {
-                        AppLogger.info(TAG, "stored window position (${x.toInt()}, ${y.toInt()}) is off-screen; ignoring it")
-                        null
-                    }
+                val saved = WindowPosition(x.toFloat().dp, y.toFloat().dp)
+                val clamped = clampPosition(size, saved, bounds)
+                if (clamped.x.value != saved.x.value || clamped.y.value != saved.y.value) {
+                    AppLogger.info(
+                        TAG,
+                        "stored window position (${x.toInt()}, ${y.toInt()}) was partly outside the work area " +
+                            "($bounds); clamped to (${clamped.x.value.toInt()}, ${clamped.y.value.toInt()})",
+                    )
+                }
+                clamped
             } else {
                 null
             }
+
             Geometry(size, position, window.optBoolean("maximized", false)).also {
                 AppLogger.info(TAG, "restored window ${size} at ${position ?: "default"} maximized=${it.maximized}")
             }
@@ -194,11 +341,21 @@ object WindowGeometryStore {
             // the next un-maximised launch) lands where the user had it.
             val stored = if (maximized) readWindowObject() else null
             if (!maximized) {
-                window.put("w", size.width.value.toDouble())
-                window.put("h", size.height.value.toDouble())
-                if (position != null) {
-                    window.put("x", position.x.value.toDouble())
-                    window.put("y", position.y.value.toDouble())
+                // v0.9.2: clamp before persisting. Whatever put a rectangle
+                // outside the work area — a drag, a DPI change, a snap, an
+                // un-maximise that reported the maximised bounds — this file is
+                // the only thing the next launch trusts, so a bad rectangle must
+                // not reach it. Same rule as restore(): keep the size (shrunk to
+                // the work area if it is larger than the screen), move the
+                // position inside.
+                val bounds = maximumBounds()
+                val safeSize = clampSize(size, bounds)
+                val safePosition = position?.let { clampPosition(safeSize, it, bounds) }
+                window.put("w", safeSize.width.value.toDouble())
+                window.put("h", safeSize.height.value.toDouble())
+                if (safePosition != null) {
+                    window.put("x", safePosition.x.value.toDouble())
+                    window.put("y", safePosition.y.value.toDouble())
                 }
             } else if (stored != null) {
                 for (key in listOf("w", "h", "x", "y")) {

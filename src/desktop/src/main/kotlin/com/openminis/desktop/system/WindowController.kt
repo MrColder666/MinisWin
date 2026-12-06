@@ -82,7 +82,15 @@ object WindowController {
             override fun windowDeactivated(event: WindowEvent?) = ForegroundState.refresh()
             override fun windowIconified(event: WindowEvent?) = ForegroundState.refresh()
             override fun windowDeiconified(event: WindowEvent?) = ForegroundState.refresh()
-            override fun windowOpened(event: WindowEvent?) = ForegroundState.refresh()
+            override fun windowOpened(event: WindowEvent?) {
+                ForegroundState.refresh()
+                // v0.9.2 (defect 1): one check on the frame AWT actually placed,
+                // after Compose applied `windowState.position`. It is a no-op for
+                // a window that is inside the work area or maximised, and it is
+                // what makes "a window dragged off-screen comes back visible"
+                // true even when the saved rectangle itself was in range.
+                runCatching { WindowGeometryStore.ensureVisible(frame, "window-opened") }
+            }
         })
 
         installRepaintGuards(frame)
@@ -206,7 +214,7 @@ object WindowController {
             // it — Windows' DWM is asked to show a surface whose Compose scene
             // was never re-rasterised. Force the repaint *after* the frame is on
             // screen (see forceRepaint).
-            forceRepaint(frame)
+            forceRepaint(frame, reason = "tray-reshow")
         }
         ForegroundState.refresh()
     }
@@ -230,29 +238,41 @@ object WindowController {
      *    with a different scale factor; Compose re-lays out from the new density
      *    but the old pixels can survive until the next resize.
      *
-     * A 1 px size jiggle is the documented way to make the platform re-create the
-     * buffer; `invalidate()/validate()/repaint()` cover the rest. A maximised
-     * window is only invalidated — resizing it would restore it down.
+     * ## v0.9.2: no `setSize()` anywhere in here (defect 1)
+     *
+     * v0.9.1 used the classic "1 px jiggle" — `setSize(w + 1, h)` then
+     * `setSize(w, h)` — and guarded it with `extendedState and MAXIMIZED_BOTH`.
+     * On a real machine that guard was not enough, and the jiggle is what moved
+     * the window: a `setSize()` on a frame whose "maximised" state lives in
+     * Compose (`WindowPlacement.Maximized`, the state this app restores from
+     * `desktop.json`) rather than in AWT's `extendedState` makes AWT apply a
+     * *new* user-space size, which un-maximises the window and drops it back onto
+     * the floating rectangle it came from. If that rectangle was off-screen — the
+     * bug [WindowGeometryStore] now also clamps — the window reappeared shifted
+     * left with its first column clipped. Reproduced by the dock: opening and
+     * collapsing the dock changes the Compose layout, which resizes nothing, but
+     * the settled-resize listener below still called this, and the jiggle did the
+     * rest. 45 px is the width of a scrollbar-plus-padding column: exactly what a
+     * restored-off-screen rectangle hides.
+     *
+     * So the repaint is now **geometry-free by construction**:
+     *
+     *  1. AWT level: `invalidate()/validate()/repaint()` on the frame, its content
+     *     pane and the whole component tree (which covers the embedded Chromium);
+     *  2. Compose level: [requestComposeRedraw] bumps a token that `Main.kt` reads
+     *     inside a `drawWithContent` modifier, so the scene is re-recorded and
+     *     re-rasterised. That is the part a size change used to provide.
+     *
+     * Nothing here reads or writes `size`, `bounds`, `extendedState` or
+     * `placement`, so a maximised frame stays maximised and a floating frame stays
+     * where the user put it. The only geometry left is a *conditional* call to
+     * [WindowGeometryStore.ensureVisible], which is a no-op unless the frame is
+     * non-maximised and actually outside the work area.
      */
-    internal fun forceRepaint(frame: ComposeWindow? = window) {
+    internal fun forceRepaint(frame: ComposeWindow? = window, reason: String = "repaint") {
         val target = frame ?: return
         onEdt {
             if (!target.isDisplayable) return@onEdt
-            val maximised = (target.extendedState and Frame.MAXIMIZED_BOTH) != 0
-            if (!maximised) {
-                val size = target.size
-                runCatching {
-                    repainting.set(true)
-                    target.setSize(size.width + 1, size.height)
-                    javax.swing.SwingUtilities.invokeLater {
-                        runCatching { if (target.isDisplayable) target.setSize(size) }
-                        repainting.set(false)
-                    }
-                }.onFailure {
-                    repainting.set(false)
-                    AppLogger.warning(TAG, "repaint jiggle failed: ${it.message}")
-                }
-            }
             runCatching {
                 target.invalidate()
                 target.validate()
@@ -266,7 +286,24 @@ object WindowController {
                 // repaint it too so it does not stay at the old scale.
                 repaintTree(target)
             }.onFailure { AppLogger.warning(TAG, "repaint failed: ${it.message}") }
+            // Compose re-records the frame it draws with (see Main.kt).
+            requestComposeRedraw()
+            // Never touch a maximised frame; the helper refuses those itself, and
+            // is a no-op for a frame that is already inside the work area.
+            WindowGeometryStore.ensureVisible(target, reason)
         }
+    }
+
+    /**
+     * The Compose half of [forceRepaint]: `Main.kt` collects this and reads it
+     * inside a `drawWithContent` modifier, so a bump re-runs the root draw and
+     * the scene is re-rasterised — without a resize, a remount or a new NavHost.
+     */
+    private val _redrawToken = MutableStateFlow(0)
+    val redrawToken: StateFlow<Int> = _redrawToken.asStateFlow()
+
+    private fun requestComposeRedraw() {
+        _redrawToken.value = _redrawToken.value + 1
     }
 
     private fun repaintTree(component: java.awt.Component) {
@@ -274,24 +311,25 @@ object WindowController {
         (component as? java.awt.Container)?.components?.forEach { repaintTree(it) }
     }
 
-    /** Guards against the jiggle re-entering through the resize listener below. */
-    private val repainting = java.util.concurrent.atomic.AtomicBoolean(false)
-
     /**
      * Repaints once a resize has settled — a DPI change arrives as one, and the
      * user's own resize can also leave stale pixels. Debounced by 250 ms so a
      * drag does not schedule a repaint per frame.
+     *
+     * v0.9.2: this no longer re-enters anything. It used to call a repaint that
+     * resized the frame by 1 px, which is why it needed a re-entry flag; with the
+     * jiggle gone ([forceRepaint] is geometry-free) a settled resize can only
+     * cause a repaint, and the only geometry it can touch is
+     * `WindowGeometryStore.ensureVisible`, which refuses maximised frames and
+     * frames that are already inside the work area.
      */
     private fun installRepaintGuards(frame: ComposeWindow) {
         runCatching {
             frame.addComponentListener(object : java.awt.event.ComponentAdapter() {
                 private var timer: javax.swing.Timer? = null
                 override fun componentResized(event: java.awt.event.ComponentEvent?) {
-                    if (repainting.get()) return
                     timer?.stop()
-                    val pending = javax.swing.Timer(250) {
-                        if (!repainting.get()) forceRepaint(frame)
-                    }
+                    val pending = javax.swing.Timer(250) { forceRepaint(frame, reason = "resize-settled") }
                     pending.isRepeats = false
                     timer = pending
                     pending.start()

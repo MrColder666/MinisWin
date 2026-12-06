@@ -87,7 +87,14 @@ abstract class AbstractCursor : Cursor {
         return position in 0 until rowCount
     }
 
-    override val columnCount: Int = columnNames.size
+    // A GETTER, not an initialised val: `columnNames` is an abstract property the
+    // subclass overrides, and a subclass's fields are only initialised AFTER its
+    // base constructor has run. `= columnNames.size` therefore evaluated the
+    // subclass override while its backing list was still null and threw
+    //   NullPointerException: Cannot invoke "java.util.List.size()" because the
+    //   return value of "android.database.AbstractCursor.getColumnNames()" is null
+    // on the first real query (SkillRepository.loadAll). Compute it on demand.
+    override val columnCount: Int get() = columnNames.size
     override fun getColumnNames(): Array<String> = columnNames.toTypedArray()
 
     override fun getColumnIndex(columnName: String): Int {

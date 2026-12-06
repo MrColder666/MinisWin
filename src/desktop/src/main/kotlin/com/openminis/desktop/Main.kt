@@ -14,6 +14,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -30,7 +32,8 @@ import com.openminis.app.i18n.Strings
 import com.openminis.app.logging.AppLogger
 import com.openminis.app.ui.navigation.AppNavigation
 import com.openminis.app.ui.navigation.Routes
-import com.openminis.app.ui.theme.MinisTheme
+import com.openminis.desktop.ui.DesktopTheme
+import com.openminis.desktop.ui.LocalDesktopPalette
 import com.openminis.desktop.dock.DockController
 import com.openminis.desktop.dock.DockPanel
 import com.openminis.desktop.platform.AppContext
@@ -453,7 +456,7 @@ private fun runApp() = application {
                 })
             }.onFailure { AppLogger.warning("Desktop", "focus listener not installed: ${it.message}") }
         }
-        MinisTheme(darkTheme = darkTheme, fontScale = fontScale) {
+        DesktopTheme(darkTheme = darkTheme, fontScale = fontScale) {
             // Settings > About's "Check for updates automatically" switch and
             // the update badge. Upstream hooks the process lifecycle from
             // Application.onCreate; the desktop has one window for the life of
@@ -495,7 +498,27 @@ private fun runApp() = application {
             // it is provided here instead of being read as a process global
             // inside Adaptive.kt — the 桌面设置 window used to subtract it too.
             val dockWidthDp by DockController.occupiedWidthDp.collectAsState()
-            Box(Modifier.fillMaxSize()) {
+            // Repaint without resizing (v0.9.2, defect 1). `WindowController`
+            // cannot reach into the Compose tree, and the old way of forcing a
+            // repaint — resize the frame by 1 px — is what un-maximised the
+            // window and dropped it onto an off-screen rectangle. Reading this
+            // token inside `drawWithContent` gives the same effect with no AWT
+            // geometry involved: a bump recomposes *this* Box (not the NavHost
+            // below it), the draw modifier is re-created and the whole subtree is
+            // redrawn and re-rasterised.
+            val redrawToken by WindowController.redrawToken.collectAsState()
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    // The window canvas, one step below the panes: this is the
+                    // line the native title bar sits on, and the reason the app
+                    // no longer looks like a black rectangle (DesktopTheme).
+                    .background(LocalDesktopPalette.current.windowBg)
+                    .drawWithContent {
+                        if (redrawToken < 0) return@drawWithContent
+                        drawContent()
+                    },
+            ) {
                 androidx.compose.runtime.CompositionLocalProvider(
                     androidx.compose.material3.adaptive.LocalDockOccupiedWidthDp provides dockWidthDp,
                 ) {
@@ -522,7 +545,7 @@ private fun runApp() = application {
             icon = windowIcon,
             state = rememberWindowState(size = settingsSize),
         ) {
-            MinisTheme(darkTheme = darkTheme, fontScale = fontScale) {
+            DesktopTheme(darkTheme = darkTheme, fontScale = fontScale) {
                 DesktopSettingsScreen()
             }
         }
