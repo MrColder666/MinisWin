@@ -79,10 +79,13 @@ internal object PowerShell {
             // The helpers must not inherit a user's working directory deeply inside
             // the app tree (a relative path in a script would land somewhere odd).
             builder.directory(AppIdentity.supportDir())
-            process = builder.start()
+            // A local `val` (not the nullable field) so the reader thread can
+            // capture it and the rest of the function can use it non-null.
+            val started = builder.start()
+            process = started
             val reader = Thread {
                 runCatching {
-                    process.inputStream.use { input ->
+                    started.inputStream.use { input ->
                         val buffer = ByteArray(4096)
                         while (true) {
                             val n = input.read(buffer)
@@ -93,9 +96,9 @@ internal object PowerShell {
                 }
             }.apply { isDaemon = true; name = "minis-shell-reader"; start() }
 
-            val finished = process.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
+            val finished = started.waitFor(timeoutMs, TimeUnit.MILLISECONDS)
             if (!finished) {
-                killTree(process)
+                killTree(started)
                 reader.join(500)
                 val text = out.toString(Charsets.UTF_8.name()).trim()
                 AppLogger.warning(TAG, "timed out after ${timeoutMs}ms: ${command.firstOrNull()} ${text.take(200)}")
@@ -103,7 +106,7 @@ internal object PowerShell {
             }
             reader.join(1000)
             Result(
-                exitCode = process.exitValue(),
+                exitCode = started.exitValue(),
                 output = out.toString(Charsets.UTF_8.name()).trim(),
                 timedOut = false,
                 durationMs = elapsedMs(startedAt),

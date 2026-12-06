@@ -1,5 +1,5 @@
 <#
-  Minis · Windows toast helper (no extra modules, PowerShell 5.1 / Windows 10-11)
+  Minis - Windows toast helper (no extra modules, PowerShell 5.1 / Windows 10-11)
 
   Windows notifications for an unpackaged Win32 app need exactly two things:
   a Start-Menu shortcut that carries an AppUserModelID (AUMID), and a WinRT
@@ -27,7 +27,7 @@
     5  unexpected failure (message on stdout)
 
   Everything is written to stdout as one line; the caller logs it verbatim, so a
-  failure degrades visibly in 桌面设置 instead of silently doing nothing.
+  failure degrades visibly in the desktop settings screen instead of silently doing nothing.
 #>
 [CmdletBinding()]
 param(
@@ -65,7 +65,7 @@ function Ok([string] $message) {
 # WScript.Shell can create a .lnk but cannot write the System.AppUserModel.ID
 # property, so the shortcut is written through IShellLink + IPropertyStore from
 # an in-memory C# type (Add-Type compiles it in-memory; nothing lands on disk).
-# If Add-Type is blocked by policy the plain shortcut is still created — the
+# If Add-Type is blocked by policy the plain shortcut is still created -- the
 # toast then shows without the app's name, which is worse but not broken.
 # ---------------------------------------------------------------------------
 $ShellLinkSource = @'
@@ -240,7 +240,7 @@ function Invoke-Post {
     $launch = [string] $p.launch
     if ([string]::IsNullOrWhiteSpace($title)) { $title = 'Minis' }
     if ($title.Length -gt 120) { $title = $title.Substring(0, 120) }
-    if ($body.Length -gt 600) { $body = $body.Substring(0, 600) + '…' }
+    if ($body.Length -gt 600) { $body = $body.Substring(0, 600) + '...' }
 
     # Load the WinRT projections. On a Windows where the toast API is missing
     # (or the process is not allowed to use it) this throws and we exit 2 so the

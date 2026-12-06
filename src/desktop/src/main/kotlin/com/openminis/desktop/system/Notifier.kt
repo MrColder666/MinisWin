@@ -39,7 +39,7 @@ import java.util.concurrent.atomic.AtomicLong
  *                ConfigConfirmationGate.pending ├─► Notifier.notify(kind, …)
  *  ② 回合结束    SessionActivityTracker          │        │
  *  ③ 后台任务完成 AgentJobRegistry.completions    │        ├─ 1. WinRT toast (ToastHelper)
- *  ④ 错误失败    (state FAILED / TIMEOUT / …)     │        ├─ 2. tray balloon (SystemTrayIntegration)
+ *  ④ 错误失败    (state FAILED / TIMEOUT / …)     │        ├─ 2. tray balloon (TrayIcon)
  *                DesktopNotificationCenter ─────┘        └─ 3. in-app banner (NotificationBanner)
  * ```
  *
@@ -494,7 +494,7 @@ object Notifier {
         }
 
         // 2. tray balloon (AWT)
-        if (SystemTrayIntegration.showBalloon(title, body, kind)) {
+        if (TrayIcon.showBalloon(title, body, kind)) {
             bump { it.copy(delivered = it.delivered + 1, balloons = it.balloons + 1, lastPath = "balloon", lastTitle = title) }
             return
         }

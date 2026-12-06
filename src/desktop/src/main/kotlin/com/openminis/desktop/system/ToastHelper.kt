@@ -301,9 +301,13 @@ object ToastHelper {
         val useWrapper = DesktopSettings.current().toastViaWscript && PowerShell.wscript != null && vbs != null
         return if (useWrapper) {
             listOf(PowerShell.wscript!!.absolutePath, "//B", "//Nologo", vbs!!.absolutePath, script.absolutePath)
+        } else if (host == null) {
+            // No PowerShell at all: an empty command makes [PowerShell.run]
+            // return a `Result.error` instead of throwing here.
+            emptyList()
         } else {
             buildList {
-                add((host ?: PowerShell.powershell!!).absolutePath)
+                add(host.absolutePath)
                 add("-NoLogo")
                 add("-NoProfile")
                 add("-NonInteractive")
@@ -334,8 +338,8 @@ object ToastHelper {
     // -- Diagnostics -----------------------------------------------------------
 
     /** `-Mode status` (one JSON line) for the settings screen. Never throws. */
-    fun status(): String {
-        val ps = toastScript() ?: return "helper missing"
+    fun status(): String = runCatching {
+        val ps = toastScript() ?: return@runCatching "helper missing"
         val result = PowerShell.run(
             buildList {
                 addAll(hostCommand(ps))
@@ -344,10 +348,10 @@ object ToastHelper {
             },
             STATUS_TIMEOUT_MS,
         )
-        return when {
+        when {
             result.error != null -> "PowerShell: ${result.error}"
             result.timedOut -> "status timed out"
             else -> result.output.ifBlank { "exit ${result.exitCode}" }
         }
-    }
+    }.getOrElse { "status failed: ${it.message}" }
 }

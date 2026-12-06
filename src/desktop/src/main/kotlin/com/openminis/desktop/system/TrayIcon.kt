@@ -157,11 +157,7 @@ object TrayIcon {
     private fun iconImage(targetPx: Int): BufferedImage {
         val sizes = listOf(16, 32, 64)
         val best = sizes.minByOrNull { kotlin.math.abs(it - targetPx) } ?: 32
-        val loaded = runCatching {
-            val stream = javaClass.getResourceAsStream("/system/minis-tray-$best.png") ?: return@runCatching null
-            stream.use { ImageIO.read(it) }
-        }.getOrNull()
-        val base = loaded ?: drawnIcon(best)
+        val base = bundledIcon(best) ?: drawnIcon(best)
         if (base.width == targetPx) return base
         return runCatching {
             val scaled = BufferedImage(targetPx, targetPx, BufferedImage.TYPE_INT_ARGB)
@@ -176,7 +172,7 @@ object TrayIcon {
     /**
      * The same mark `make-tray-icon.py` draws, in ~30 lines of Java: a dark
      * rounded plate with a light speech bubble and an accent dot. Only used when
-     * `resources/system/*.png` is missing from the build, so the tray icon can
+     * the bundled PNGs under `resources/system` are missing, so the tray icon can
      * never be blank.
      */
     private fun drawnIcon(size: Int): BufferedImage {
@@ -202,6 +198,16 @@ object TrayIcon {
         g.dispose()
         return image
     }
+
+    /** The committed PNG for [size], or null when the build has no resources. */
+    private fun bundledIcon(size: Int): BufferedImage? = runCatching {
+        val stream: java.io.InputStream? = javaClass.getResourceAsStream("/system/minis-tray-" + size + ".png")
+        if (stream == null) {
+            null
+        } else {
+            stream.use { ImageIO.read(it) }
+        }
+    }.getOrNull()
 
     private fun onEdt(block: () -> Unit) {
         if (SwingUtilities.isEventDispatchThread()) block() else SwingUtilities.invokeLater(block)
