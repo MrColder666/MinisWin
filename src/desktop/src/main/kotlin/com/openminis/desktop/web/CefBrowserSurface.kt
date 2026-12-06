@@ -110,9 +110,11 @@ fun CefBrowserSurface(handle: BrowserWebViewHandle, modifier: Modifier = Modifie
         } else if (failure == null) {
             StartingPane(modifier)
         } else {
+            // A delegated property cannot be smart-cast; read it once.
+            val reason = failure.orEmpty()
             NoBrowser(
                 modifier = modifier,
-                reason = failure,
+                reason = reason,
                 onRetry = {
                     failure = null
                     attempt++

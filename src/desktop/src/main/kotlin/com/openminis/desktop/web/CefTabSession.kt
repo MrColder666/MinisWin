@@ -314,12 +314,15 @@ class CefTabSession(
     }
 
     /** Unparents the browser component from [host]; the page stays alive. */
-    fun detachFrom(host: Container) {
+    fun detachFrom(host: Component) {
         onAwt {
-            host.components.toList().forEach { releaseComponent(it) }
-            host.removeAll()
-            host.revalidate()
-            host.repaint()
+            val container = host as? Container
+            if (container != null) {
+                container.components.toList().forEach { releaseComponent(it) }
+                container.removeAll()
+                container.revalidate()
+                container.repaint()
+            }
             true
         }
     }
