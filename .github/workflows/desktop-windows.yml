@@ -117,7 +117,18 @@ jobs:
       # the backup screens, the shell, the notifications.
       - name: Slim image (no Chromium)
         if: success()
-        run: gradle --no-daemon -PskipChromium=true createDistributable
+        shell: pwsh
+        run: |
+          # The earlier steps already produced an app image WITH Chromium; the
+          # slim build has to start from an empty one, or it would just zip the
+          # previous image again.
+          if (Test-Path "build/compose/binaries/main/app") {
+            Remove-Item -Recurse -Force "build/compose/binaries/main/app"
+          }
+          if (Test-Path "build/jcef-app-resources") {
+            Remove-Item -Recurse -Force "build/jcef-app-resources"
+          }
+          gradle --no-daemon -PskipChromium=true createDistributable
 
       - name: Zip the slim image
         if: success()
