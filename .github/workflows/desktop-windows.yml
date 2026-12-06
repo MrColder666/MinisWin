@@ -111,6 +111,33 @@ jobs:
           path: src/desktop/build/compose/binaries/main/msi/*.msi
           if-no-files-found: error
 
+      # A slim image WITHOUT the embedded Chromium (~35 MB instead of ~400 MB).
+      # The app degrades honestly when Chromium cannot start, so this image is
+      # enough to test everything else on a slow uplink: the agent, the tools,
+      # the backup screens, the shell, the notifications.
+      - name: Slim image (no Chromium)
+        if: success()
+        run: gradle --no-daemon -PskipChromium=true createDistributable
+
+      - name: Zip the slim image
+        if: success()
+        shell: pwsh
+        run: |
+          $app = (Get-ChildItem -Directory "build/compose/binaries/main/app" | Select-Object -First 1).FullName
+          $ver = (Select-String -Path "build.gradle.kts" -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          $zip = Join-Path (Get-Location) "build/Minis-$ver-slim.zip"
+          if (Test-Path $zip) { Remove-Item $zip }
+          Compress-Archive -Path (Join-Path $app '*') -DestinationPath $zip -CompressionLevel Optimal
+          Write-Host "slim zip: $zip"
+          Get-Item $zip | Select-Object Name, Length
+
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: minis-slim
+          path: src/desktop/build/Minis-*-slim.zip
+          if-no-files-found: error
+
       # Publishing runs on GitHub's own network: pushing a 100 MB installer
       # from a phone over a 120 KB/s uplink never finishes reliably.
       #
@@ -126,5 +153,6 @@ jobs:
           files: |
             src/desktop/build/compose/binaries/main/msi/*.msi
             src/desktop/build/Minis-*-portable.zip
+            src/desktop/build/Minis-*-slim.zip
           prerelease: ${{ contains(github.ref_name, '-beta') }}
           fail_on_unmatched_files: false
