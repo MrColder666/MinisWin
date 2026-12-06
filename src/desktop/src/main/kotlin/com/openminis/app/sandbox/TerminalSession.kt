@@ -130,6 +130,10 @@ class TerminalSession(private val context: Context) {
          */
         private fun terminalBootstrap(): String = buildString {
             appendLine("\$ErrorActionPreference = 'Continue'")
+            // PowerShell serialises its "Preparing modules for first use" progress
+            // record into a redirected stderr as the `#< CLIXML` blob that showed
+            // up at the top of the terminal. Nothing needs progress here.
+            appendLine("\$ProgressPreference = 'SilentlyContinue'")
             appendLine("\$__utf8 = New-Object System.Text.UTF8Encoding \$false")
             appendLine("\$__in  = New-Object System.IO.StreamReader([Console]::OpenStandardInput(), \$__utf8)")
             appendLine("\$__out = New-Object System.IO.StreamWriter([Console]::OpenStandardOutput(), \$__utf8)")
@@ -276,6 +280,20 @@ class TerminalSession(private val context: Context) {
     private var readerJob: Job? = null
 
     /**
+     * Bytes typed before the shell had a stdin to write to (v0.9.2).
+     *
+     * The dock's input box is enabled the moment the tab mounts, and `start()`
+     * is asynchronous: the user's first command could therefore reach
+     * [sendRawBytes] while `process` was still null, where it was **dropped
+     * silently** — the tab had already echoed `PS> <command>` itself, so the
+     * console looked like a shell that ignored everything typed into it
+     * (observed on a real machine: `echo hi` produced an echo and no output).
+     * Queued bytes are flushed to the new stdin as soon as the process exists,
+     * in order, before the first read.
+     */
+    private val pendingInput = java.util.concurrent.ConcurrentLinkedQueue<ByteArray>()
+
+    /**
      * Bumped by every [start]. A reader may only publish [State] while its own
      * generation is still the current one (v0.9.0 — see [start]).
      */
@@ -333,6 +351,16 @@ class TerminalSession(private val context: Context) {
         }
         process = started
         _state.value = State.RUNNING
+        // Anything typed while the shell was still booting goes to the new stdin
+        // now, in order (see [pendingInput]).
+        runCatching {
+            val out = started.outputStream
+            while (true) {
+                val queued = pendingInput.poll() ?: break
+                out.write(queued)
+                out.flush()
+            }
+        }
         android.util.Log.i(TAG, "shell started: ${spec.label} (session=${this.sessionId ?: "<global>"})")
         emitLine("[Minis] ${spec.label} · ${workingDirectory().absolutePath}")
 
@@ -388,7 +416,13 @@ class TerminalSession(private val context: Context) {
     /** Send raw bytes to the shell's stdin (keystrokes, control codes). */
     fun sendRawBytes(bytes: ByteArray) {
         if (bytes.isEmpty()) return
-        val out = process?.outputStream ?: return
+        val out = process?.outputStream
+        if (out == null) {
+            // Not started yet (or already gone): hold it. Dropping it made the
+            // console look alive but mute.
+            pendingInput.add(bytes)
+            return
+        }
         scope.launch {
             runCatching {
                 out.write(bytes)
