@@ -76,7 +76,10 @@ abstract class AppDatabase : RoomDatabase() {
         private fun build(context: Context): AppDatabase {
             val file = File(context.filesDir, "minis.db").also { it.parentFile?.mkdirs() }
             // Order matters: the copy must exist before Room can decide to drop tables.
-            val backup = DatabaseSafety.backupBeforeOpen(file, "AppDatabase")
+            // 14 is the `version =` above: the header is read first and the copy
+            // only happens when the file on disk was written by a different one
+            // (v0.9.0 — it used to be a full copy on every launch).
+            val backup = DatabaseSafety.backupBeforeOpen(file, "AppDatabase", builtVersion = 14)
             return Room.databaseBuilder<AppDatabase>(name = file.absolutePath)
                 .setDriver(BundledSQLiteDriver())
                 .setQueryCoroutineContext(Dispatchers.IO)

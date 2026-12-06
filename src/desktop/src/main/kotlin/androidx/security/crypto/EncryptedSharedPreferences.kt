@@ -173,15 +173,63 @@ internal class DpapiSharedPreferences(
 
     private fun sealSet(values: Set<String>?): Set<String>? = values?.map { seal(it) }?.toSet()
 
-    private fun openSet(values: Set<String>?): MutableSet<String>? =
-        values?.mapNotNull { open(it) }?.toMutableSet()
+    /**
+     * Members of a stored set that this user/machine cannot decrypt, keyed by
+     * preference key (v0.9.0, P1-6).
+     *
+     * A set is read → modified → written by its owner (an env-var list, an OAuth
+     * scope list). v0.8.7's `mapNotNull { open(it) }` **dropped** anything DPAPI
+     * could not open — after a profile change or a machine move, the next write
+     * persisted the shortened set and those entries were gone for good. They are
+     * held here instead and merged back into every write of the same key, so the
+     * store keeps them (still encrypted, still unreadable to this user) while the
+     * caller only ever sees the members it can use.
+     */
+    private val undecryptable = java.util.concurrent.ConcurrentHashMap<String, MutableSet<String>>()
+
+    private fun keepAside(key: String, stored: String) {
+        undecryptable.computeIfAbsent(key) { java.util.concurrent.ConcurrentHashMap.newKeySet<String>() }.add(stored)
+    }
+
+    /**
+     * Decrypts [values] for [key]. Members that cannot be decrypted are kept
+     * aside ([undecryptable]) rather than dropped, and their count is logged once
+     * per key — a silent shrink of an env-var set is a data loss that only shows
+     * up as "my variable disappeared".
+     */
+    private fun openSet(key: String?, values: Set<String>?): MutableSet<String>? {
+        if (values == null) return null
+        val out = LinkedHashSet<String>(values.size)
+        var lost = 0
+        values.forEach { stored ->
+            if (!stored.startsWith(Dpapi.MARKER)) {
+                out.add(stored)
+                return@forEach
+            }
+            val plain = Dpapi.unprotect(stored)
+            if (plain != null) {
+                out.add(plain)
+            } else {
+                lost++
+                if (key != null) keepAside(key, stored)
+            }
+        }
+        if (lost > 0 && key != null) {
+            AppLogger.warning(
+                "EncryptedPrefs",
+                "$name: $key 有 $lost 个成员无法解密（DPAPI 用户/机器已变），已原样保留，" +
+                    "写回时不会被丢掉；需要重新输入才能使用",
+            )
+        }
+        return out
+    }
 
     // -- SharedPreferences -----------------------------------------------------
 
     override fun getString(key: String, defValue: String?): String? = open(delegate.getString(key, null)) ?: defValue
 
     override fun getStringSet(key: String, defValues: Set<String>?): MutableSet<String>? =
-        openSet(delegate.getStringSet(key, null)) ?: defValues?.toMutableSet()
+        openSet(key, delegate.getStringSet(key, null)) ?: defValues?.toMutableSet()
 
     override fun getInt(key: String, defValue: Int): Int = delegate.getInt(key, defValue)
     override fun getLong(key: String, defValue: Long): Long = delegate.getLong(key, defValue)
@@ -194,7 +242,7 @@ internal class DpapiSharedPreferences(
         delegate.allEntries().forEach { (key, value) ->
             out[key] = when (value) {
                 is String -> open(value)
-                is Collection<*> -> openSet(value.mapNotNull { it as? String }?.toSet())
+                is Collection<*> -> openSet(key, value.mapNotNull { it as? String }?.toSet())
                 else -> value
             }
         }
@@ -220,7 +268,15 @@ internal class DpapiSharedPreferences(
         }
 
         override fun putStringSet(key: String, values: Set<String>?): SharedPreferences.Editor = apply {
-            if (values == null) target.remove(key) else target.putStringSet(key, sealSet(values))
+            if (values == null) {
+                target.remove(key)
+                return@apply
+            }
+            val sealed = (sealSet(values) ?: emptySet()).toMutableSet()
+            // P1-6: never persist a *shortened* set. Members we could not
+            // decrypt are unreadable to the caller but must survive the write.
+            undecryptable[key]?.let { sealed.addAll(it) }
+            target.putStringSet(key, sealed)
         }
 
         override fun putInt(key: String, value: Int) = apply { target.putInt(key, value) }

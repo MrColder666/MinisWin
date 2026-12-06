@@ -119,7 +119,17 @@ object ToastHelper {
         1, 1, 30, TimeUnit.SECONDS,
         LinkedBlockingQueue(QUEUE_DEPTH),
         { runnable -> Thread(runnable, "minis-toast").apply { isDaemon = true } },
-        ThreadPoolExecutor.DiscardPolicy(),
+        // v0.9.0 (P2-8): `DiscardPolicy()` dropped silently, so [droppedCount] —
+        // the number 桌面设置 reports — sat at 0 while toasts were visibly
+        // vanishing. Count them, and say so once (plus every 20th) so the log has
+        // the moment a machine got too slow for the delivery thread.
+        java.util.concurrent.RejectedExecutionHandler { _, _ ->
+            val total = dropped.incrementAndGet()
+            _lastResult.value = Result(Outcome.FAILED, "投递队列已满（本次已丢弃 $total 条）")
+            if (total == 1 || total % 20 == 0) {
+                AppLogger.warning(TAG, "toast queue full; dropped=$total (delivery thread is behind)")
+            }
+        },
     )
 
     // -- Files -----------------------------------------------------------------

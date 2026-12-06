@@ -110,6 +110,13 @@ object Shutdown {
             }
         }
 
+        // v0.9.0 (P1-4): the window goes before Chromium does. Disposing CEF
+        // while live CefBrowserSurfaces are still composed can throw on the EDT
+        // mid-teardown — and a quit must never be able to raise a crash dialog.
+        // [WindowController.exit] already hides it; this covers the paths that
+        // reach Shutdown directly (the JVM hook, the updater, a crash).
+        step("window", 1_000) { WindowController.hideForShutdown() }
+
         step("chromium", CEF_DISPOSE_CAP_MS) { CefRuntime.dispose() }
 
         extras.forEach { extra -> step(extra.name, extra.timeoutMs, extra.action) }

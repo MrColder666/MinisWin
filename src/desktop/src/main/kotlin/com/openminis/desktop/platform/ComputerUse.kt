@@ -18,9 +18,12 @@ import java.nio.file.StandardCopyOption
  */
 object ComputerUse {
 
-    val binDir: Path = AppPaths.root.resolve("bin")
-    val skillDir: Path = AppPaths.root.resolve("skills").resolve("computer-use")
-    private val versionFile: Path = binDir.resolve(".computer-use-version")
+    // Computed, not captured (v0.9.0, P2-3): AppPaths.root can still change to
+    // %TEMP%\Minis during startup, and a `val` froze the unwritable profile's
+    // path into every later install()/PATH decision.
+    val binDir: Path get() = AppPaths.root.resolve("bin")
+    val skillDir: Path get() = AppPaths.root.resolve("skills").resolve("computer-use")
+    private val versionFile: Path get() = binDir.resolve(".computer-use-version")
     private const val VERSION = "1"
 
     /**

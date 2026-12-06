@@ -120,9 +120,22 @@ fun DockTerminalTab() {
     // Follow the tail as output arrives (and after a restart/clear). Only the
     // list state moves — no re-shaping of the transcript, so a fast writer
     // cannot starve the frame.
-    LaunchedEffect(session, clearVersion, lines.size) {
+    //
+    // v0.9.0 (P2-5), two defects of the `lines.size` key:
+    //  1. the line list is a 2 000-line ring buffer, so once it is full `size`
+    //     stops changing — the console stopped following output exactly when
+    //     there was the most of it. [TerminalSession.revision] is monotonic.
+    //  2. it scrolled unconditionally, so scrolling up to read something was
+    //     undone by the next byte the shell wrote. Now it only follows while the
+    //     user is already at the bottom (the usual "sticky tail").
+    val revision by session.revision.collectAsState()
+    LaunchedEffect(session, clearVersion, revision) {
         if (lines.isEmpty()) return@LaunchedEffect
-        runCatching { listState.scrollToItem(lines.size - 1) }
+        // No layout yet (first composition after a remount) counts as "at the
+        // bottom": opening the tab should show the tail, not the scrollback top.
+        val visible = listState.layoutInfo.visibleItemsInfo
+        val atBottom = visible.isEmpty() || visible.last().index >= lines.lastIndex - 1
+        if (atBottom) runCatching { listState.scrollToItem(lines.lastIndex) }
     }
 
     Column(Modifier.fillMaxSize()) {

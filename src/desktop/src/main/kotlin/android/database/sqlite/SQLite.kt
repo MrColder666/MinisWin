@@ -67,7 +67,6 @@ open class SQLiteDatabase internal constructor(
 
     private var transactionDepth = 0
     private var transactionSuccessful = false
-    private var nextRowId = 1L
 
     open val isOpen: Boolean get() = open
 
@@ -346,7 +345,13 @@ open class SQLiteDatabase internal constructor(
         }
     }
 
-    private fun lastInsertRowId(): Long = queryLongRow("SELECT last_insert_rowid()") ?: nextRowId++
+    /**
+     * v0.9.0 (P2-7): returns **-1** when the engine cannot answer. It used to
+     * fall back to a private counter (`nextRowId++`), i.e. an id that no row has —
+     * a caller that stored it as a key then referenced a row that never existed.
+     * -1 is Android's own "unknown id", and it fails visibly instead.
+     */
+    private fun lastInsertRowId(): Long = queryLongRow("SELECT last_insert_rowid()") ?: -1L
 
     private fun rawQueryInternal(sql: String, args: Array<out Any?>?): Cursor = locked {
         val c = conn()
@@ -370,8 +375,22 @@ open class SQLiteDatabase internal constructor(
             label?.takeIf { it.isNotBlank() } ?: name?.takeIf { it.isNotBlank() } ?: "column${i + 1}"
         }
         val rows = ArrayList<Array<Any?>>()
+        var truncated = false
         while (rs.next()) {
+            // v0.9.0 (P2-7): a cursor is materialised into memory, so an
+            // accidental `SELECT *` over a big table used to be an OOM. Bound it
+            // and say so instead of dying.
+            if (rows.size >= MAX_RESULT_ROWS) {
+                truncated = true
+                break
+            }
             rows += Array(count) { i -> rs.getObject(i + 1) }
+        }
+        if (truncated) {
+            android.util.Log.w(
+                TAG,
+                "result set truncated at $MAX_RESULT_ROWS rows (${sql.take(160)})",
+            )
         }
         val cursor = MatrixCursor(names, rows.size.coerceAtLeast(1))
         rows.forEach { cursor.addRow(it) }
@@ -436,6 +455,13 @@ open class SQLiteDatabase internal constructor(
 
     companion object {
         private const val TAG = "SQLiteDatabase"
+
+        /**
+         * Rows a `Cursor` will hold before it stops reading (v0.9.0, P2-7).
+         * A cursor is fully materialised (`readAll`), so this is the difference
+         * between a slow query and an out-of-memory kill.
+         */
+        private const val MAX_RESULT_ROWS = 50_000
 
         @Volatile
         private var driverReady = false
@@ -589,6 +615,12 @@ abstract class SQLiteOpenHelper(
     open val readableDatabase: SQLiteDatabase
         get() = openWritableDatabase()
 
+    /**
+     * v0.9.0 (P2-7): `@Synchronized`. Two threads racing here (Room's IO
+     * dispatcher and a settings read) each opened their own connection to the
+     * same file, and `initialize` ran `onCreate`/`onUpgrade` twice on it.
+     */
+    @Synchronized
     open fun openWritableDatabase(): SQLiteDatabase {
         database?.let { if (it.isOpen) return it }
         val db = SQLiteDatabase.openDatabase(databasePath(), SQLiteDatabase.CREATE_IF_NECESSARY)

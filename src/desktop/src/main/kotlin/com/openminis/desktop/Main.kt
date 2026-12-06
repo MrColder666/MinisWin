@@ -31,6 +31,7 @@ import com.openminis.app.logging.AppLogger
 import com.openminis.app.ui.navigation.AppNavigation
 import com.openminis.app.ui.navigation.Routes
 import com.openminis.app.ui.theme.MinisTheme
+import com.openminis.desktop.dock.DockController
 import com.openminis.desktop.dock.DockPanel
 import com.openminis.desktop.platform.AppContext
 import com.openminis.desktop.platform.AppIcon
@@ -173,6 +174,20 @@ fun main(args: Array<String>) {
  * offered the two options that actually work: run from `%TEMP%\Minis` this time,
  * or quit.
  *
+ * ### v0.9.0 (P1-5): an abort leaves a record, and a machine with no screen still starts
+ * v0.8.7 called [askChoice] unconditionally. Its "could not show a dialog" path
+ * returns the **last** option — 退出 — so on a headless host or a disconnected
+ * RDP session a totally writable-profile failure ended the launch with *nothing*:
+ * no dialog, no log (returning here happens before `startLogging()`), no crash
+ * record. A silent exit is the exact failure this whole batch exists to remove,
+ * so:
+ *
+ *  - every `return false` below writes a `startup[dataDir]` record first
+ *    (`fatal = false`: the process is leaving on purpose, not crashing);
+ *  - when there is no interactive desktop to ask, the `%TEMP%\Minis` fallback is
+ *    taken **by default** and startup continues — a worsened-in-place profile
+ *    should not turn into "Minis does not open".
+ *
  * @return true to continue starting (possibly from the fallback root).
  */
 private fun ensureDataDirectory(): Boolean {
@@ -183,32 +198,84 @@ private fun ensureDataDirectory(): Boolean {
     val details = failed.joinToString("\n") { probe ->
         "${probe.dir}\n    ${probe.error ?: "不可写"}"
     }
-    val choice = askChoice(
-        title = "Minis 无法写入数据目录",
-        message = buildString {
-            append("Minis 需要在这些目录里读写文件，但写入失败：\n\n")
-            append(details)
-            append("\n\n如果只是本次临时使用，可以改用 %TEMP%\\Minis 启动（设置和对话历史会留在临时目录）。")
-        },
-        options = arrayOf("改用 %TEMP%\\Minis 启动", "退出"),
-    )
+    val interactive = hasInteractiveDesktop()
+    val choice = if (interactive) {
+        askChoice(
+            title = "Minis 无法写入数据目录",
+            message = buildString {
+                append("Minis 需要在这些目录里读写文件，但写入失败：\n\n")
+                append(details)
+                append("\n\n如果只是本次临时使用，可以改用 %TEMP%\\Minis 启动（设置和对话历史会留在临时目录）。")
+            },
+            options = arrayOf("改用 %TEMP%\\Minis 启动", "退出"),
+        )
+    } else {
+        // Nobody to ask (headless / disconnected session / service start).
+        System.err.println("Minis: 数据目录不可写，且没有可交互的桌面；自动改用 %TEMP%\\Minis。\n$details")
+        0
+    }
     if (choice != 0) {
-        // Never continue silently into a data directory we know is unusable.
+        // Never continue silently into a data directory we know is unusable —
+        // and never leave without a record either.
+        recordDataDirAbort(
+            failed = failed,
+            decision = "退出（用户在提示框里选择，或无交互桌面时的默认值不可用）",
+            detail = details,
+        )
         return false
     }
     val retried = runCatching { AppPaths.adoptFallbackRoot() }.getOrElse { emptyList() }
     val stillFailing = retried.filter { !it.ok }
     if (stillFailing.isNotEmpty()) {
-        askChoice(
-            title = "Minis 无法启动",
-            message = "临时目录也无法写入：\n\n" +
-                stillFailing.joinToString("\n") { "${it.dir} — ${it.error ?: "不可写"}" } +
-                "\n\n请检查磁盘空间或安全软件设置后再试。",
-            options = arrayOf("退出"),
-        )
+        val why = stillFailing.joinToString("\n") { "${it.dir} — ${it.error ?: "不可写"}" }
+        if (interactive) {
+            askChoice(
+                title = "Minis 无法启动",
+                message = "临时目录也无法写入：\n\n$why\n\n请检查磁盘空间或安全软件设置后再试。",
+                options = arrayOf("退出"),
+            )
+        }
+        recordDataDirAbort(failed = stillFailing, decision = "退出（临时目录同样不可写）", detail = why)
         return false
     }
     return true
+}
+
+/**
+ * Writes the `startup[dataDir]` record for an abort. `fatal = false` on purpose:
+ * this is a decision, not a crash — but it must be *visible*, which is what
+ * v0.8.7 got wrong (it returned before the logger existed, leaving no trace).
+ */
+private fun recordDataDirAbort(failed: List<AppPaths.Probe>, decision: String, detail: String) {
+    val error = java.io.IOException(
+        "数据目录不可写：" + failed.joinToString("; ") { "${it.dir} — ${it.error ?: "不可写"}" },
+    )
+    runCatching {
+        CrashHandler.record(
+            error,
+            origin = "startup[dataDir]",
+            detail = "$decision\n$detail",
+            fatal = false,
+        )
+    }.onFailure {
+        // The crash file lives in the very root that failed: stderr is the floor.
+        System.err.println("Minis: startup aborted ($decision); crash record could not be written: ${it.message}")
+    }
+    runCatching { System.err.println("Minis: startup aborted — $decision") }
+}
+
+/**
+ * Is there a desktop a dialog could actually appear on? `false` for a headless
+ * JVM (a service, a CI runner), for a window station with no screen device, and
+ * for a session whose graphics are gone (a disconnected RDP session).
+ */
+private fun hasInteractiveDesktop(): Boolean {
+    if (java.awt.GraphicsEnvironment.isHeadless()) return false
+    return runCatching {
+        val ge = java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment()
+        ge.screenDevices.isNotEmpty() && ge.defaultScreenDevice != null &&
+            java.awt.Toolkit.getDefaultToolkit().screenSize.width > 0
+    }.getOrDefault(false)
 }
 
 /**
@@ -364,6 +431,10 @@ private fun runApp() = application {
                         CrashHandler.record(it, origin = "ui[WindowController.attach]", fatal = false)
                     }
             } finally {
+                // v0.9.0: the window exists, so a UI-thread exception is no
+                // longer "the app never started" — CrashHandler switches to
+                // record-and-survive (with a 3-in-60 s escalation) from here on.
+                runCatching { CrashHandler.markLive(source = "window-attached") }
                 runCatching { SystemIntegration.onWindowReady() }
                     .onFailure {
                         AppLogger.warning("Desktop", "onWindowReady failed: ${it.message}")
@@ -420,8 +491,16 @@ private fun runApp() = application {
             // `viewModelScope` coroutine was streaming, so a language switch
             // truncated the reply in flight. `stringResource` subscribes to
             // `Strings.revision` on its own, which is all a label needs.
+            // P2-4: the dock's occupied width is a *property of this window*, so
+            // it is provided here instead of being read as a process global
+            // inside Adaptive.kt — the 桌面设置 window used to subtract it too.
+            val dockWidthDp by DockController.occupiedWidthDp.collectAsState()
             Box(Modifier.fillMaxSize()) {
-                DesktopShell(navController)
+                androidx.compose.runtime.CompositionLocalProvider(
+                    androidx.compose.material3.adaptive.LocalDockOccupiedWidthDp provides dockWidthDp,
+                ) {
+                    DesktopShell(navController)
+                }
                 NotificationBanner(Modifier.align(Alignment.TopCenter))
             }
         }

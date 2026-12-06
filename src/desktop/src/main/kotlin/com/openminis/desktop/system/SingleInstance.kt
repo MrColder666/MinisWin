@@ -56,8 +56,20 @@ object SingleInstance {
     private const val LOCK_FILE = "instance.lock"
     private const val PORT_FILE = "instance.port"
 
-    /** How long a second launch waits for the primary's `instance.port` to appear. */
-    private const val PRIMARY_WAIT_MS = 3_000L
+    /**
+     * How long a second launch waits for the primary's `instance.port` to appear.
+     *
+     * v0.9.0 (P2-1): 3 000 → 1 200 ms. `claim()` runs on `main` *before the first
+     * frame*, and the primary writes the record a few milliseconds after taking
+     * the lock — the wait only ever runs to its full length when the holder is a
+     * zombie or a wedged process, i.e. exactly when waiting longer cannot help
+     * (the retry loop and the dead-PID check take over from there). Polling is
+     * finer (40 ms) so a live primary is still noticed immediately.
+     */
+    private const val PRIMARY_WAIT_MS = 1_200L
+
+    /** Poll interval while waiting for the primary's record. */
+    private const val PRIMARY_POLL_MS = 40L
 
     /** Socket connect/read timeout for one forward attempt. */
     private const val FORWARD_TIMEOUT_MS = 1_000
@@ -83,9 +95,12 @@ object SingleInstance {
 
     private val released = AtomicBoolean(false)
 
-    private fun lockPath(): File = File(AppIdentity.configDir(), LOCK_FILE)
+    private val lockPath: File get() = File(AppIdentity.configDir(), LOCK_FILE)
 
-    private fun portPath(): File = File(AppIdentity.configDir(), PORT_FILE)
+    private val portPath: File get() = File(AppIdentity.configDir(), PORT_FILE)
+
+    /** This process's PID; written into `instance.port` and compared on [release]. */
+    private val ownPid: Long = runCatching { ProcessHandle.current().pid() }.getOrDefault(-1L)
 
     val isPrimary: Boolean get() = fileLock != null
 
@@ -170,7 +185,7 @@ object SingleInstance {
     private fun tryAcquire(): LockState {
         val raf: RandomAccessFile
         try {
-            val file = lockPath()
+            val file = lockPath
             file.parentFile?.mkdirs()
             raf = RandomAccessFile(file, "rw")
         } catch (t: Throwable) {
@@ -209,7 +224,7 @@ object SingleInstance {
         while (true) {
             readPortFile()?.let { return it }
             if (System.currentTimeMillis() >= deadline) return null
-            runCatching { Thread.sleep(100) }
+            runCatching { Thread.sleep(PRIMARY_POLL_MS) }
         }
     }
 
@@ -219,7 +234,7 @@ object SingleInstance {
      * simply unavailable.
      */
     private fun readPortFile(): InstanceInfo? = runCatching {
-        val file = portPath()
+        val file = portPath
         if (!file.isFile) return@runCatching null
         val lines = file.readLines(Charsets.UTF_8)
             .map { it.trim() }
@@ -282,9 +297,25 @@ object SingleInstance {
         }
         server = socket
         released.set(false)
-        val pid = runCatching { ProcessHandle.current().pid() }.getOrDefault(-1L)
-        runCatching { portPath().writeText("${socket.localPort}\n$pid\n", Charsets.UTF_8) }
-            .onFailure { AppLogger.warning(TAG, "could not write ${PORT_FILE}: ${it.message}") }
+        val pid = ownPid
+        // v0.9.0 (P0-3): only the process that actually holds the file lock may
+        // advertise itself. A *degraded* start (lock held by a process that never
+        // answered, or an unusable lock file) used to overwrite the real
+        // primary's `instance.port` with its own port/pid while the primary was
+        // still listening — so later launches forwarded to the wrong window, and
+        // this process's exit then deleted the file outright. Leaving the record
+        // alone keeps the primary reachable; this instance is simply not a
+        // forwarding target, which is exactly what "degraded" means.
+        if (fileLock == null) {
+            AppLogger.warning(
+                TAG,
+                "degraded instance: not writing $PORT_FILE (the record belongs to the lock holder); " +
+                    "this window can only be reached directly" + (degraded?.let { " — $it" } ?: ""),
+            )
+        } else {
+            runCatching { portPath.writeText("${socket.localPort}\n$pid\n", Charsets.UTF_8) }
+                .onFailure { AppLogger.warning(TAG, "could not write ${PORT_FILE}: ${it.message}") }
+        }
 
         val thread = Thread({
             var consecutiveFailures = 0
@@ -358,12 +389,31 @@ object SingleInstance {
         runCatching { server?.close() }.onFailure { AppLogger.warning(TAG, "closing the listener failed: ${it.message}") }
         server = null
         listener = null
-        runCatching { if (portPath().exists() && !portPath().delete()) AppLogger.warning(TAG, "could not delete ${PORT_FILE}") }
+        // v0.9.0 (P0-3): delete `instance.port` only when *this* process wrote
+        // it. A degraded instance never wrote it (see [startListener]), so
+        // deleting here would blind every later launch to the real primary —
+        // they would wait 3 s for an answer, find nothing and open a second
+        // window. The record names its owner; the owner is the only one who may
+        // remove it.
+        val recordedPid = recordedOwnerPid()
+        if (recordedPid != null && recordedPid == ownPid) {
+            runCatching {
+                if (portPath.exists() && !portPath.delete()) AppLogger.warning(TAG, "could not delete ${PORT_FILE}")
+            }
+        } else if (recordedPid != null) {
+            AppLogger.info(TAG, "leaving $PORT_FILE alone: it belongs to pid $recordedPid, not $ownPid")
+        }
         runCatching { fileLock?.release() }
         runCatching { lockFile?.close() }
         fileLock = null
         lockFile = null
     }
+
+    /** The PID recorded on the second line of `instance.port`, or null when absent/unreadable. */
+    private fun recordedOwnerPid(): Long? = runCatching {
+        if (!portPath.isFile) return@runCatching null
+        portPath.readLines(Charsets.UTF_8).getOrNull(1)?.trim()?.toLongOrNull()
+    }.getOrNull()
 
     /** Diagnostics for 桌面设置. */
     fun describe(): String = when {

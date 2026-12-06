@@ -181,7 +181,7 @@ fun DockFilesTab() {
                     } else {
                         runCatching { listDirectory(current, showHidden) }
                             .fold(
-                                onSuccess = { DirectoryListing.Loaded(it) },
+                                onSuccess = { it },
                                 onFailure = { DirectoryListing.Failed(it.message ?: "无法读取这个文件夹") },
                             )
                     }
@@ -255,6 +255,18 @@ fun DockFilesTab() {
                     }
                 } else {
                     LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                        if (result.truncated) {
+                            // v0.9.0 (P2-6): say that the list was cut, so a file
+                            // "missing" from a huge folder is not taken for deleted.
+                            item {
+                                Text(
+                                    "只显示前 $MAX_ENTRIES 项（共 ${result.total} 项）",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
                         items(result.entries) { item ->
                         Row(
                             modifier = Modifier
@@ -477,19 +489,39 @@ private const val MAX_ENTRIES = 2_000
  */
 private sealed interface DirectoryListing {
     data object Loading : DirectoryListing
-    data class Loaded(val entries: List<FileItem>) : DirectoryListing
+    /**
+     * [truncated]/[total] exist because the row cap is visible now (v0.9.0,
+     * P2-6): a folder with 5 000 files used to show the first 2 000 *in
+     * `listFiles()` order*, which meant the sorted list was an arbitrary
+     * subset that changed between runs.
+     */
+    data class Loaded(
+        val entries: List<FileItem>,
+        val truncated: Boolean = false,
+        val total: Int = entries.size,
+    ) : DirectoryListing
     data class Missing(val path: String) : DirectoryListing
     data class Failed(val message: String) : DirectoryListing
 }
 
-/** Directory listing as [FileItem]s, folders first, case-insensitive by name. */
-private fun listDirectory(dir: File, showHidden: Boolean): List<FileItem> {
+/**
+ * Directory listing as [FileItem]s, folders first, case-insensitive by name.
+ *
+ * v0.9.0 (P2-6): **sort, then take.** The cap used to be applied to the raw
+ * `listFiles()` order — an arbitrary subset of a big folder, different on every
+ * run, that also dropped the files the sort would have put first. The caller is
+ * told when the list was cut ([DirectoryListing.Loaded.truncated]) so "the file
+ * is not there" is never a lie.
+ */
+private fun listDirectory(dir: File, showHidden: Boolean): DirectoryListing.Loaded {
     val children = runCatching { dir.listFiles()?.toList() ?: emptyList() }.getOrDefault(emptyList())
-    return children
+    val visible = children
         .asSequence()
         .filter { showHidden || !it.name.startsWith(".") }
-        .take(MAX_ENTRIES)
         .sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
+        .toList()
+    val entries = visible
+        .take(MAX_ENTRIES)
         .map { child ->
             FileItem(
                 file = child,
@@ -500,7 +532,11 @@ private fun listDirectory(dir: File, showHidden: Boolean): List<FileItem> {
                 modifiedMs = runCatching { child.lastModified() }.getOrDefault(0L),
             )
         }
-        .toList()
+    return DirectoryListing.Loaded(
+        entries = entries,
+        truncated = visible.size > entries.size,
+        total = visible.size,
+    )
 }
 
 private fun openWithSystem(file: File) {

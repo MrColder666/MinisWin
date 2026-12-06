@@ -27,8 +27,11 @@ open class Context {
     // construction time would keep pointing at the unwritable one.
     open val filesDir: File get() = root().resolve("files").toFile()
     open val cacheDir: File get() = root().resolve("cache").toFile()
-    open val noBackupFilesDir: File = root().resolve("no_backup").toFile()
-    open val externalCacheDir: File? = root().resolve("external_cache").toFile()
+    // v0.9.0 (P2-3): the last two of this family that were still captured
+    // `val`s — the same "root moved to %TEMP%, directory still points at the
+    // unwritable one" defect the two above already had fixed.
+    open val noBackupFilesDir: File get() = root().resolve("no_backup").toFile()
+    open val externalCacheDir: File? get() = root().resolve("external_cache").toFile()
 
     /**
      * One `SharedPreferences` per name for the whole process, not per Context.

@@ -216,6 +216,17 @@ class TerminalSession(private val context: Context) {
     private val _clearVersion = MutableStateFlow(0)
     val clearVersion: StateFlow<Int> = _clearVersion.asStateFlow()
 
+    /**
+     * Bumped on **every** change to [lines] (v0.9.0, P2-5).
+     *
+     * The dock's auto-scroll used to be keyed on `lines.size`, which stops
+     * changing once the ring buffer is full: at 2 000 lines the console froze its
+     * scroll position and new output piled up below the fold. A monotonic counter
+     * keeps firing after the cap.
+     */
+    private val _revision = MutableStateFlow(0L)
+    val revision: StateFlow<Long> = _revision.asStateFlow()
+
     /** The shell label shown in the console header (`PowerShell (…)`). */
     @Volatile
     var shellLabel: String = "shell"
@@ -224,6 +235,12 @@ class TerminalSession(private val context: Context) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var process: Process? = null
     private var readerJob: Job? = null
+
+    /**
+     * Bumped by every [start]. A reader may only publish [State] while its own
+     * generation is still the current one (v0.9.0 — see [start]).
+     */
+    private val generation = java.util.concurrent.atomic.AtomicInteger(0)
 
     @Volatile
     private var sessionId: String? = null
@@ -253,6 +270,10 @@ class TerminalSession(private val context: Context) {
         cols = initialCols
         rows = initialRows
         _state.value = State.BOOTING
+        // Bumped here, before anything else happens, so a predecessor's reader
+        // (still parked in a blocking read) is retired the moment a new shell is
+        // being started rather than after it has been published as RUNNING.
+        val myGeneration = generation.incrementAndGet()
 
         val spec = pickShell()
         if (spec == null) {
@@ -278,22 +299,40 @@ class TerminalSession(private val context: Context) {
 
         decoder.reset()
         stripper.reset()
+        // v0.9.0 (P1-3): the shell this reader belongs to. `restart()` (Ctrl+C,
+        // 新会话) stops and starts in one go, and the *old* reader is still
+        // parked inside a blocking, non-cancellable `read()` when the new shell
+        // is already RUNNING — so it used to wake up later and publish STOPPED
+        // over it. The tab then saw `!isRunning`, started a second shell and the
+        // first one became an orphan.
         readerJob = scope.launch {
             val buffer = ByteArray(8192)
             val input = started.inputStream
-            while (true) {
+            while (isActive) {
                 val read = try {
                     input.read(buffer)
                 } catch (_: Exception) {
                     break
                 }
+                // Cancellation is only observed at suspension points, and a pipe
+                // read is not one: check again after it returns.
+                if (!isActive) break
                 if (read <= 0) break
                 _outputBytes.tryEmit(buffer.copyOf(read))
                 appendDecoded(buffer, read)
             }
             val code = runCatching { started.waitFor() }.getOrDefault(-1)
-            if (_state.value != State.STOPPED) _state.value = State.STOPPED
-            emitLine("[Minis] shell exited with code $code")
+            // Only the shell that is still current may speak for this session.
+            if (generation.get() == myGeneration) {
+                if (_state.value != State.STOPPED) _state.value = State.STOPPED
+                emitLine("[Minis] shell exited with code $code")
+            } else {
+                android.util.Log.i(
+                    TAG,
+                    "reader generation $myGeneration retired (code $code); " +
+                        "current is ${generation.get()}, leaving its state alone",
+                )
+            }
         }
     }
 
@@ -399,14 +438,20 @@ class TerminalSession(private val context: Context) {
 
     /** Terminate the shell process and everything it spawned. */
     fun stop() {
-        readerJob?.cancel()
-        readerJob = null
+        // v0.9.0 (P1-3): kill **before** cancel. `input.read()` on a live child
+        // is blocking and not cancellable, so `cancel()` alone leaves the reader
+        // parked until the pipe closes — i.e. it wakes up *after* the successor
+        // shell (from restart()) has already started. Killing first makes the
+        // reader return promptly; the generation check in [start] makes sure a
+        // late wake-up cannot overwrite the new shell's state either way.
         val proc = process
         process = null
         if (proc != null) {
             runCatching { proc.descendants().forEach { it.destroyForcibly() } }
             runCatching { proc.destroyForcibly() }
         }
+        readerJob?.cancel()
+        readerJob = null
         if (_state.value != State.STOPPED) _state.value = State.STOPPED
     }
 
@@ -418,6 +463,7 @@ class TerminalSession(private val context: Context) {
             completedLines.clear()
             lineBuffer.setLength(0)
             _lines.value = emptyList()
+            _revision.value = _revision.value + 1
         }
     }
 
@@ -475,6 +521,7 @@ class TerminalSession(private val context: Context) {
         snapshot.addAll(completedLines)
         if (pending.isNotEmpty()) snapshot.add(pending)
         _lines.value = snapshot
+        _revision.value = _revision.value + 1
     }
 
     private fun emitLine(text: String) = append("$text\n")

@@ -51,7 +51,9 @@ abstract class ProviderDatabase : RoomDatabase() {
         private fun build(context: Context): ProviderDatabase {
             val file = File(context.filesDir, "provider.db").also { it.parentFile?.mkdirs() }
             // See AppDatabase.build: the backup has to exist before the open decision.
-            val backup = DatabaseSafety.backupBeforeOpen(file, "ProviderDatabase")
+            // 4 is the `version =` above (see AppDatabase: only a *different*
+            // on-disk user_version is worth a copy).
+            val backup = DatabaseSafety.backupBeforeOpen(file, "ProviderDatabase", builtVersion = 4)
             return Room.databaseBuilder<ProviderDatabase>(name = file.absolutePath)
                 .setDriver(BundledSQLiteDriver())
                 .setQueryCoroutineContext(Dispatchers.IO)

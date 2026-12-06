@@ -46,6 +46,9 @@ object WindowController {
     @Volatile
     private var exitAction: (() -> Unit)? = null
 
+    /** Guards [exit]: the tray's 退出, the close-to-exit decision and the hook can all race. */
+    private val exiting = java.util.concurrent.atomic.AtomicBoolean(false)
+
     @Volatile
     private var shownCloseHint = false
 
@@ -158,6 +161,16 @@ object WindowController {
             )
         }
         AppLogger.info(TAG, "window hidden to tray")
+    }
+
+    /**
+     * Shutdown-hook path (v0.9.0, P1-4): take the frame off screen **before**
+     * Chromium is disposed, without blocking the caller. Never raises: the EDT
+     * may already be gone, in which case there is nothing to hide anyway.
+     */
+    fun hideForShutdown() {
+        val frame = window ?: return
+        onEdt { runCatching { if (frame.isDisplayable) frame.isVisible = false } }
     }
 
     /** Minimise without hiding: the taskbar button keeps a way back. */
@@ -342,20 +355,58 @@ object WindowController {
      * PowerShell children, the bundled Chromium and the single-instance files
      * outlived the window until the JVM hook noticed. [Shutdown.run] is
      * idempotent, so the JVM hook firing afterwards is a no-op.
+     *
+     * ### v0.9.0 (P1-4): quit is two phases, and neither runs on the EDT
+     * v0.8.7 ran [Shutdown.run] *synchronously* on the caller's thread — which
+     * for a 关窗即退出 is the EDT — before asking Compose to end. [Shutdown] caps
+     * every step but the caps add up (1.5 s tray + 4 s sessions + 3 s CEF +
+     * 1.5 s instance): the window sat frozen for 1.5–10 s with its tray icon
+     * already gone, i.e. "Minis 没反应" during a *normal quit*. Worse, it disposed
+     * CEF while live `CefBrowserSurface`s were still composed, which can throw on
+     * the EDT — and with the v0.8.7 crash handler that turned a clean quit into a
+     * "Minis 启动失败" dialog.
+     *
+     * Now:
+     *  1. hide the window first (the user asked to leave — stop showing them a
+     *     dying frame, and CEF has nothing left to paint into);
+     *  2. run [Shutdown] on a background thread;
+     *  3. `exitApplication()` back on the EDT once cleanup is done (or after a
+     *     hard cap, so a wedged step can never keep the process alive).
+     *
+     * The JVM shutdown hook stays as the backstop for a path that never gets here.
      */
     fun exit() {
+        if (!exiting.compareAndSet(false, true)) {
+            AppLogger.info(TAG, "exit already in progress; ignoring a second request")
+            return
+        }
         AppLogger.info(TAG, "exit requested")
-        runCatching { Shutdown.run(reason = "window-exit") }
-            .onFailure { AppLogger.warning(TAG, "shutdown cleanup failed: ${it.message}") }
+        val frame = window
+        onEdt { runCatching { if (frame != null && frame.isDisplayable) frame.isVisible = false } }
+
         val action = exitAction
-        onEdt {
-            if (action != null) {
-                runCatching { action() }.onFailure { AppLogger.warning(TAG, "exit failed: ${it.message}") }
-            } else {
-                // Before the composition is up (a very early failure): end the
-                // process the only way left.
-                runCatching { System.exit(0) }
+        val finish: () -> Unit = {
+            onEdt {
+                if (action != null) {
+                    runCatching { action() }.onFailure { AppLogger.warning(TAG, "exit failed: ${it.message}") }
+                } else {
+                    // Before the composition is up (a very early failure): end
+                    // the process the only way left.
+                    runCatching { System.exit(0) }
+                }
             }
+        }
+
+        runCatching {
+            Thread({
+                runCatching { Shutdown.run(reason = "window-exit") }
+                    .onFailure { AppLogger.warning(TAG, "shutdown cleanup failed: ${it.message}") }
+                finish()
+            }, "minis-exit").apply { isDaemon = false }.start()
+        }.onFailure {
+            // No thread available: never block the EDT, just leave.
+            AppLogger.warning(TAG, "exit thread could not start (${it.message}); exiting directly")
+            finish()
         }
     }
 

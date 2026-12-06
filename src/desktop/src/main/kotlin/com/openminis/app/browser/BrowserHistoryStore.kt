@@ -6,6 +6,7 @@ import com.openminis.desktop.platform.AppPaths
 import org.json.JSONArray
 import org.json.JSONObject
 import java.nio.file.Files
+import java.nio.file.Path
 import java.util.concurrent.ConcurrentHashMap
 
 /** One visited page, as the browser history sheet lists it. */
@@ -55,7 +56,9 @@ class BrowserHistoryStore private constructor(private val context: Context?) {
     private val entries = ArrayDeque<BrowserHistoryEntry>()
     private val lock = Any()
 
-    private val file = AppPaths.browser.resolve(FILENAME)
+    // A getter (v0.9.0, P2-3): the browser root is not final until the data
+    // directory probe is done, and this instance can be created before that.
+    private val file: Path get() = AppPaths.browser.resolve(FILENAME)
 
     init {
         load()
