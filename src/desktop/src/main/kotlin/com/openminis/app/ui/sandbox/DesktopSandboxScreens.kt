@@ -178,8 +178,14 @@ fun FilePreviewScreen(
     sessionId: String? = null,
     onBack: () -> Unit,
 ) {
-    // `Routes.FILE_PREVIEW` is a `dialog()` destination: anything drawn here would
-    // be a modal window, so this renders nothing and lets the dock be the surface.
+    // `Routes.FILE_PREVIEW` is a `dialog()` destination upstream: on the desktop
+    // that is a real second window, and the file itself belongs in the dock.
+    // The dock is opened first; the dialog then pops itself.
+    //
+    // v0.8.5: this used to render *nothing*, so the window that Compose opened
+    // showed an empty frame that flashed, stole focus and could stay stuck. The
+    // notice below is what the window draws for the frame or two before the pop —
+    // and permanently when the route is reached by a deep link and cannot pop.
     LaunchedEffect(item) {
         DockController.openFiles(
             directory = item.file.parentFile,
@@ -189,4 +195,10 @@ fun FilePreviewScreen(
         delay(40)
         runCatching { onBack() }
     }
+    DockOpenedNotice(
+        tab = DockTab.FILES,
+        title = item.name,
+        detail = "文件预览在右侧面板的 文件 标签里：${item.file.absolutePath}",
+        onBack = onBack,
+    )
 }

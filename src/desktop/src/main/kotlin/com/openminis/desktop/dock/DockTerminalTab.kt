@@ -4,18 +4,19 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.DeleteSweep
 import androidx.compose.material.icons.outlined.RestartAlt
@@ -46,7 +47,9 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import com.openminis.app.sandbox.TerminalSession
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 /**
  * 终端 tab: a real PowerShell console inside the dock.
@@ -54,12 +57,20 @@ import kotlinx.coroutines.launch
  * The process is a [TerminalSession] — `powershell.exe -NoLogo -NoProfile
  * -NoExit -Command -` with piped stdin/stdout, or `MINIS_SHELL` when set. One
  * runspace lives for the life of the session, so `cd`, variables and functions
- * survive between typed commands; the transcript (ANSI-stripped) lives in the
- * session, so switching to 浏览器 and back shows the same scrollback.
+ * survive between typed commands; the transcript lives in the session, so
+ * switching to 浏览器 and back shows the same scrollback.
+ *
+ * Rendering (v0.8.5): the console is a `LazyColumn` over the session's bounded
+ * line list (last 2 000 lines) and scrolls through a `LazyListState`. It used to
+ * be one `Text` holding the whole 200 000-character transcript inside a
+ * `verticalScroll`: every 8 KB the shell wrote re-shaped the entire string on the
+ * UI thread, so a chatty command (`dir /s`, `git log`) froze the window until it
+ * finished. Now only the rows on screen are composed, and the work per chunk is
+ * one small list copy on the reader thread.
  *
  * Typed lines are echoed by us (`PS> …`): with a pipe the shell never echoes.
  * Ctrl+C restarts the shell (documented in `TerminalSession.interrupt`) because
- * a pipe has no SIGINT to raise.
+ * a pipe has no SIGINT to raise — and the transcript says so.
  */
 @Composable
 fun DockTerminalTab() {
@@ -69,21 +80,25 @@ fun DockTerminalTab() {
     val session = target?.session ?: DockController.defaultTerminalSession(appContext)
 
     var command by remember { mutableStateOf("") }
-    val transcript by session.transcript.collectAsState()
+    val lines by session.lines.collectAsState()
     val state by session.state.collectAsState()
     val clearVersion by session.clearVersion.collectAsState()
-    val scroll = rememberScrollState()
+    val listState = rememberLazyListState()
     val scope = rememberCoroutineScope()
 
     // One place for "send what is typed": Enter (key or IME) and the button.
+    // Starting a shell spawns a process, so it happens on the IO dispatcher.
     val submit: () -> Unit = {
         val line = command
         command = ""
         if (line.isNotBlank()) {
-            if (!session.isRunning) session.start()
-            session.sendLine(line)
+            scope.launch {
+                withContext(Dispatchers.IO) {
+                    if (!session.isRunning) session.start(target?.sessionId)
+                    session.sendLine(line)
+                }
+            }
         }
-        scope.launch { runCatching { scroll.scrollTo(scroll.maxValue) } }
         Unit
     }
 
@@ -92,19 +107,22 @@ fun DockTerminalTab() {
     LaunchedEffect(session, target?.seq) {
         if (!session.isRunning) {
             // Spawning PowerShell blocks for a moment: keep it off the UI thread.
-            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { session.start(target?.sessionId) }
+            withContext(Dispatchers.IO) { session.start(target?.sessionId) }
         }
         val init = target?.initCommand
         if (!init.isNullOrBlank()) {
-            session.sendLine(init)
+            withContext(Dispatchers.IO) { session.sendLine(init) }
             // Consumed: a later revisit of this tab must not type it again.
             DockController.consumeInitCommand()
         }
     }
 
-    // Follow the tail as output arrives (and after a restart/clear).
-    LaunchedEffect(transcript.length, clearVersion) {
-        runCatching { scroll.scrollTo(scroll.maxValue) }
+    // Follow the tail as output arrives (and after a restart/clear). Only the
+    // list state moves — no re-shaping of the transcript, so a fast writer
+    // cannot starve the frame.
+    LaunchedEffect(session, clearVersion, lines.size) {
+        if (lines.isEmpty()) return@LaunchedEffect
+        runCatching { listState.scrollToItem(lines.size - 1) }
     }
 
     Column(Modifier.fillMaxSize()) {
@@ -122,11 +140,20 @@ fun DockTerminalTab() {
                 CircularProgressIndicator(Modifier.size(14.dp), strokeWidth = 2.dp)
                 Spacer(Modifier.width(6.dp))
             }
-            TextButton(onClick = { session.sendInterrupt() }) { Text("Ctrl+C", style = MaterialTheme.typography.labelSmall) }
+            // Ctrl+C: a pipe has no VINTR, so `sendInterrupt()` (a 0x03 byte into
+            // stdin) did nothing visible. `interrupt()` explains and restarts the
+            // shell, which is the only thing that stops a hung native command here.
+            TextButton(onClick = {
+                scope.launch { withContext(Dispatchers.IO) { session.interrupt() } }
+            }) {
+                Text("Ctrl+C", style = MaterialTheme.typography.labelSmall)
+            }
             TextButton(onClick = { session.clearOutput() }) {
                 Icon(Icons.Outlined.DeleteSweep, contentDescription = null, modifier = Modifier.size(16.dp))
             }
-            TextButton(onClick = { session.restart(keepTranscript = false) }) {
+            TextButton(onClick = {
+                scope.launch { withContext(Dispatchers.IO) { session.restart(keepTranscript = false) } }
+            }) {
                 Icon(Icons.Outlined.RestartAlt, contentDescription = "新会话", modifier = Modifier.size(16.dp))
             }
         }
@@ -135,16 +162,33 @@ fun DockTerminalTab() {
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
-                .background(MaterialTheme.colorScheme.surface)
-                .verticalScroll(scroll)
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+                .background(MaterialTheme.colorScheme.surface),
         ) {
-            Text(
-                text = transcript.ifEmpty { "正在准备 ${session.shellLabel}…" },
-                style = MaterialTheme.typography.bodySmall,
-                fontFamily = FontFamily.Monospace,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            if (lines.isEmpty()) {
+                Text(
+                    text = "正在准备 ${session.shellLabel}…",
+                    style = MaterialTheme.typography.bodySmall,
+                    fontFamily = FontFamily.Monospace,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
+                )
+            } else {
+                LazyColumn(
+                    state = listState,
+                    modifier = Modifier.fillMaxSize(),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
+                ) {
+                    itemsIndexed(lines) { _, line ->
+                        Text(
+                            text = line,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = FontFamily.Monospace,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            softWrap = true,
+                        )
+                    }
+                }
+            }
         }
         HorizontalDivider()
         Row(

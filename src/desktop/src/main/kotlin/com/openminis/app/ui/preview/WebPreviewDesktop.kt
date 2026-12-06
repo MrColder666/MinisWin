@@ -33,6 +33,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -50,7 +51,10 @@ import com.openminis.desktop.web.CefSwingHost
 import com.openminis.desktop.web.CefDetachedBrowser
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import javax.swing.JPanel
+import java.awt.BorderLayout
 import java.awt.Component
+import java.awt.Container
 import java.io.File
 import java.net.URI
 
@@ -78,7 +82,23 @@ import java.net.URI
  */
 class WebViewHolder(val context: Context, url: String?) {
 
-    private val browser = CefDetachedBrowser("WebPreview")
+    private var browser = CefDetachedBrowser("WebPreview")
+
+    /**
+     * The stable Swing wrapper the composition mounts (v0.8.5).
+     *
+     * [component] used to return null while Chromium was still building the
+     * browser, and the preview `remember`ed that null: the dock then showed the
+     * "no browser yet" fallback for the life of the screen even though the page
+     * existed. A panel that always exists fixes that — the browser is dropped into
+     * it when it arrives.
+     */
+    private val hostPanel = JPanel(BorderLayout())
+
+    val host: Component get() = hostPanel
+
+    /** True when there is a page to show (a destroyed holder has none). */
+    val hasPage: Boolean get() = !isDead && !currentUrl.isNullOrBlank()
 
     var currentUrl by mutableStateOf(url)
         private set
@@ -112,12 +132,50 @@ class WebViewHolder(val context: Context, url: String?) {
         }
     }
 
-    /** The AWT component to mount, or null when Chromium is unavailable. */
+    /** The AWT component, or null when Chromium is unavailable / still starting. */
     fun component(): Component? {
         startIfNeeded()
         val component = browser.component()
         lastComponent = component
         return component
+    }
+
+    /**
+     * Creates the browser if needed and puts its component into [host].
+     *
+     * Blocks until CEF answers, so call it from `Dispatchers.IO`; returns false
+     * when there is no browser to mount (Chromium down, or creation failed).
+     */
+    fun attach(): Boolean {
+        startIfNeeded()
+        val component = browser.component()
+        lastComponent = component
+        if (component == null) return false
+        if (component.parent !== hostPanel) {
+            runCatching { (component.parent as? Container)?.remove(component) }
+            hostPanel.removeAll()
+            hostPanel.add(component, BorderLayout.CENTER)
+            hostPanel.revalidate()
+            hostPanel.repaint()
+        }
+        return true
+    }
+
+    /**
+     * Builds a brand-new browser (v0.8.5).
+     *
+     * A renderer that crashed leaves a `CefBrowser` whose component paints
+     * nothing, and [startIfNeeded] refuses to start while [isDead] — the old
+     * preview was therefore permanently blank after one renderer crash. Closing
+     * the old browser and opening a fresh one is the only recovery that works,
+     * and the URL is preserved.
+     */
+    fun revive(): Boolean {
+        runCatching { browser.close() }
+        browser = CefDetachedBrowser("WebPreview")
+        started = false
+        isDead = false
+        return attach()
     }
 
     fun loadUrl(url: String) {
@@ -234,8 +292,20 @@ private fun PreviewScaffold(
         if (!CefRuntime.isAvailable) withContext(Dispatchers.IO) { CefRuntime.init() }
     }
     val ready = phase is CefRuntime.Phase.Ready
-    val component = remember(holder, ready) {
-        if (ready) runCatching { holder.component() }.getOrNull() else null
+    // Never hand composition a null browser: mount a stable panel now, fill it
+    // when the (or a revived) browser exists. See [WebViewHolder.host].
+    val host = remember(holder) { holder.host }
+    var mounted by remember(holder) { mutableStateOf(false) }
+    var attempt by remember(holder) { mutableIntStateOf(0) }
+    val dead = holder.isDead
+    LaunchedEffect(holder, ready, dead, attempt) {
+        if (!ready || dead) {
+            mounted = false
+            return@LaunchedEffect
+        }
+        mounted = withContext(Dispatchers.IO) {
+            if (attempt > 0) holder.revive() else runCatching { holder.attach() }.getOrDefault(false)
+        }
     }
 
     Column(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) {
@@ -252,17 +322,25 @@ private fun PreviewScaffold(
         )
         HorizontalDivider()
         Box(Modifier.fillMaxSize()) {
-            if (component != null) {
-                DisposableEffect(component) {
+            if (mounted) {
+                DisposableEffect(host) {
                     onDispose { holder.detach() }
                 }
-                CefSwingHost(component = component, modifier = Modifier.fillMaxSize(), onRelease = { holder.detach() })
+                CefSwingHost(component = host, modifier = Modifier.fillMaxSize(), onRelease = { holder.detach() })
             } else {
                 PreviewFallback(
                     url = holder.currentUrl,
                     fallbackTitle = fallbackTitle,
                     ready = ready,
                     reason = (phase as? CefRuntime.Phase.Failed)?.reason,
+                    dead = dead,
+                    onRetry = if (ready) {
+                        {
+                            attempt++
+                        }
+                    } else {
+                        null
+                    },
                 )
             }
         }
@@ -334,6 +412,8 @@ private fun PreviewFallback(
     fallbackTitle: String,
     ready: Boolean,
     reason: String?,
+    dead: Boolean = false,
+    onRetry: (() -> Unit)? = null,
 ) {
     Column(
         modifier = Modifier.fillMaxSize().padding(24.dp),
@@ -358,6 +438,7 @@ private fun PreviewFallback(
         Spacer(Modifier.height(12.dp))
         Text(
             text = when {
+                dead -> "页面进程已崩溃，重新加载可以恢复。"
                 ready && reason == null -> "Chromium could not open this page. It can still be opened in the system browser."
                 reason != null -> "The embedded browser could not start ($reason)."
                 else -> "Starting the embedded browser…"
@@ -366,6 +447,10 @@ private fun PreviewFallback(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         Spacer(Modifier.height(16.dp))
+        if (onRetry != null) {
+            TextButton(onClick = onRetry) { Text("重新加载") }
+            Spacer(Modifier.height(4.dp))
+        }
         TextButton(onClick = { openInSystemBrowser(url) }) { Text("Open in browser") }
     }
 }

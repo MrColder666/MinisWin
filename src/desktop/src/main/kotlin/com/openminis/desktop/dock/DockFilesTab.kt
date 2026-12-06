@@ -25,6 +25,7 @@ import androidx.compose.material.icons.outlined.Folder
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -44,12 +45,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.produceState
 import com.openminis.app.ui.preview.WebPreviewDockContent
 import com.openminis.app.ui.preview.WebViewHolder
 import com.openminis.app.ui.sandbox.FileItem
 import com.openminis.app.ui.sandbox.ImagePreview
 import com.openminis.app.ui.sandbox.TextPreview
 import com.openminis.desktop.platform.AppPaths
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.nio.file.Files
 
@@ -85,7 +89,9 @@ fun DockFilesTab() {
     var current by remember { mutableStateOf(FilesTabState.current) }
     var preview by remember { mutableStateOf(FilesTabState.preview) }
     var showHidden by remember { mutableStateOf(FilesTabState.showHidden) }
-    var revision by remember { mutableStateOf(0) }
+    // Only a retry after a failed listing re-runs the IO job; the directory and
+    // the hidden toggle are the real keys.
+    var retry by remember { mutableStateOf(0) }
 
     // A route's request is applied once and then dropped from the request object,
     // so switching dock tabs (which remounts this composable) neither replays it
@@ -137,7 +143,7 @@ fun DockFilesTab() {
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f),
             )
-            IconButton(onClick = { showHidden = !showHidden; revision++ }, modifier = Modifier.size(28.dp)) {
+            IconButton(onClick = { showHidden = !showHidden }, modifier = Modifier.size(28.dp)) {
                 Icon(
                     if (showHidden) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
                     contentDescription = "显示隐藏文件",
@@ -154,27 +160,74 @@ fun DockFilesTab() {
                 modifier = Modifier.fillMaxWidth().weight(1f),
             )
         } else {
-            val entries = remember(current, revision, showHidden) { listDirectory(current, showHidden) }
-            if (entries.isEmpty()) {
-                Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        "空文件夹",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+            // Listing is IO: `remember { listDirectory(...) }` ran listFiles + three
+            // stats per child + a full sort *on the composition thread*, which froze
+            // the window for 0.5–3 s in a big folder and showed nothing while it did
+            // (v0.8.5). It is a produceState on Dispatchers.IO now, keyed on
+            // (directory, show hidden), with its own loading and error states.
+            val listing by produceState<DirectoryListing>(
+                initialValue = DirectoryListing.Loading,
+                current,
+                showHidden,
+                retry,
+            ) {
+                value = DirectoryListing.Loading
+                value = withContext(Dispatchers.IO) {
+                    runCatching { listDirectory(current, showHidden) }
+                        .fold(
+                            onSuccess = { DirectoryListing.Loaded(it) },
+                            onFailure = { DirectoryListing.Failed(it.message ?: "无法读取这个文件夹") },
+                        )
                 }
-            } else {
-                LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
-                    items(entries) { item ->
+            }
+            when (val result = listing) {
+                is DirectoryListing.Loading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                }
+                is DirectoryListing.Failed -> Column(
+                    modifier = Modifier.fillMaxSize().padding(16.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        "读不出 ${current.name.ifBlank { current.absolutePath }}",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        result.message,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    TextButton(onClick = { retry++ }) { Text("重试") }
+                }
+                is DirectoryListing.Loaded -> if (result.entries.isEmpty()) {
+                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            "空文件夹",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                } else {
+                    LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
+                        items(result.entries) { item ->
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .clickable {
+                                    // v0.8.5: a tapped file opens *here*. Calling the
+                                    // caller's `onOpenFile` hook navigated to
+                                    // `Routes.FILE_PREVIEW`, which is a `dialog()`
+                                    // destination — i.e. a second OS window that
+                                    // flashed blank and stole focus.
                                     if (item.isDirectory) {
                                         current = item.file
                                     } else {
-                                        val hook = target?.onOpenFile
-                                        if (hook != null) hook(item) else preview = item
+                                        preview = item
                                     }
                                 }
                                 .padding(horizontal = 8.dp, vertical = 6.dp),
@@ -202,7 +255,8 @@ fun DockFilesTab() {
                                 )
                             }
                         }
-                        HorizontalDivider()
+                            HorizontalDivider()
+                        }
                     }
                 }
             }
@@ -278,12 +332,23 @@ private object FilesTabState {
     var showHidden: Boolean = false
 }
 
+/** Rows listed per folder: bounded *before* any child is stat-ed. */
+private const val MAX_ENTRIES = 2_000
+
+/** What the 文件 tab's list job produced, so loading and failure are visible. */
+private sealed interface DirectoryListing {
+    data object Loading : DirectoryListing
+    data class Loaded(val entries: List<FileItem>) : DirectoryListing
+    data class Failed(val message: String) : DirectoryListing
+}
+
 /** Directory listing as [FileItem]s, folders first, case-insensitive by name. */
 private fun listDirectory(dir: File, showHidden: Boolean): List<FileItem> {
     val children = runCatching { dir.listFiles()?.toList() ?: emptyList() }.getOrDefault(emptyList())
     return children
         .asSequence()
         .filter { showHidden || !it.name.startsWith(".") }
+        .take(MAX_ENTRIES)
         .sortedWith(compareBy({ !it.isDirectory }, { it.name.lowercase() }))
         .map { child ->
             FileItem(
@@ -295,7 +360,6 @@ private fun listDirectory(dir: File, showHidden: Boolean): List<FileItem> {
                 modifiedMs = runCatching { child.lastModified() }.getOrDefault(0L),
             )
         }
-        .take(2000)
         .toList()
 }
 

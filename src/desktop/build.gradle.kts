@@ -13,7 +13,7 @@ plugins {
 }
 
 group = "com.openminis"
-version = "0.8.4"
+version = "0.8.5"
 
 // The upstream UI libraries pull kotlin-stdlib 2.4.x, whose metadata a 2.2.20
 // compiler refuses to read. Pin the stdlib (and drop the legacy jdk7/jdk8
@@ -439,7 +439,7 @@ compose.desktop {
             // from the IDE but every SQLite open fails inside the installed image.
             modules("java.sql", "jdk.unsupported")
             packageName = "Minis"
-            packageVersion = "0.8.4"
+            packageVersion = "0.8.5"
             description = "Minis for Windows"
             vendor = "OpenMinis (GPLv3)"
             // Chromium ships inside the image: <root>/windows/** is merged into

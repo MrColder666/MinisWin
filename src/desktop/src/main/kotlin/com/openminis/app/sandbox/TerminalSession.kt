@@ -32,9 +32,11 @@ import java.util.concurrent.TimeUnit
  *    lines written to its stdin and executes them in one runspace, so `cd`, `$x`
  *    and functions survive between commands. `MINIS_SHELL` overrides it, and
  *    Git for Windows' `bash`/`sh` is the fallback when no PowerShell exists;
- *  - [transcript] is what the dock console displays: UTF-8 decoded, ANSI escape
- *    sequences stripped, `\r\n` normalised, bounded. It survives switching dock
- *    tabs because it lives here, not in the composable;
+ *  - [lines] is what the dock console displays: UTF-8 decoded, ANSI escape
+ *    sequences stripped, `\r\n` normalised, bounded to the last 2 000 lines so
+ *    rendering stays cheap. [transcript] keeps the same output as one bounded
+ *    string for copy/export. They survive switching dock tabs because they live
+ *    here, not in the composable;
  *  - [outputBytes] still carries the raw bytes (kept for API parity with the
  *    Android screen's emulator);
  *  - [sendText] / [sendRawBytes] write to the shell's stdin, [sendLine] also
@@ -54,8 +56,20 @@ class TerminalSession(private val context: Context) {
 
         private const val TAG = "TerminalSession"
 
-        /** Transcript cap, in characters. Older output scrolls away. */
+        /**
+         * Transcript cap, in characters. Older output scrolls away.
+         *
+         * The string form is kept for copy / export only: it is re-shaped on
+         * every chunk and must never be what the console *renders* (a single
+         * `Text` re-shaping 200 KB per output chunk froze the window).
+         */
         private const val MAX_TRANSCRIPT_CHARS = 200_000
+
+        /** Displayed lines kept: a ring buffer, so a chatty command cannot grow the UI. */
+        private const val MAX_LINES = 2_000
+
+        /** A line longer than this is broken up instead of being kept as one row. */
+        private const val MAX_LINE_CHARS = 8_000
 
         private data class ShellSpec(val command: List<String>, val label: String)
 
@@ -135,6 +149,17 @@ class TerminalSession(private val context: Context) {
     private val _transcript = MutableStateFlow("")
     val transcript: StateFlow<String> = _transcript.asStateFlow()
 
+    /**
+     * The console *source of truth for rendering*: the last [MAX_LINES] lines,
+     * as an immutable list the dock shows in a `LazyColumn`.
+     *
+     * One `Text` over the whole transcript re-shaped up to 200 000 characters on
+     * the UI thread for every 8 KB read — a `dir /s` froze the window until it
+     * finished. A line list lets Compose compose only the rows on screen.
+     */
+    private val _lines = MutableStateFlow<List<String>>(emptyList())
+    val lines: StateFlow<List<String>> = _lines.asStateFlow()
+
     /** Bumped on every [clearOutput] so the UI can wipe its scroll position too. */
     private val _clearVersion = MutableStateFlow(0)
     val clearVersion: StateFlow<Int> = _clearVersion.asStateFlow()
@@ -160,6 +185,12 @@ class TerminalSession(private val context: Context) {
     private val decoder: CharsetDecoder = Charsets.UTF_8.newDecoder()
     private val stripper = AnsiStripper()
     private val transcriptLock = Any()
+
+    /** Completed lines, oldest first, capped at [MAX_LINES]. Guarded by [transcriptLock]. */
+    private val completedLines = java.util.ArrayDeque<String>()
+
+    /** The not-yet-terminated last line (a chunk may end mid-line). Guarded by [transcriptLock]. */
+    private val lineBuffer = StringBuilder()
 
     val isRunning: Boolean get() = _state.value == State.RUNNING
 
@@ -330,7 +361,12 @@ class TerminalSession(private val context: Context) {
     /** Wipe the display. No bytes are written to the shell. */
     fun clearOutput() {
         _clearVersion.value = _clearVersion.value + 1
-        synchronized(transcriptLock) { _transcript.value = "" }
+        synchronized(transcriptLock) {
+            _transcript.value = ""
+            completedLines.clear()
+            lineBuffer.setLength(0)
+            _lines.value = emptyList()
+        }
     }
 
     /** Commands start where the agent's shells do: the shared workspace. */
@@ -342,6 +378,7 @@ class TerminalSession(private val context: Context) {
     private fun append(text: String) {
         if (text.isEmpty()) return
         synchronized(transcriptLock) {
+            // 1. The single-string form: copy / export only. Never rendered.
             val current = _transcript.value
             val merged = current + text
             _transcript.value = if (merged.length > MAX_TRANSCRIPT_CHARS) {
@@ -349,7 +386,43 @@ class TerminalSession(private val context: Context) {
             } else {
                 merged
             }
+            // 2. The rendered form: bounded lines.
+            splitLines(text)
+            publishLines()
         }
+    }
+
+    /** Feeds [text] into the ring buffer; a trailing partial line stays pending. */
+    private fun splitLines(text: String) {
+        var i = 0
+        while (i < text.length) {
+            val newline = text.indexOf('\n', i)
+            if (newline < 0) {
+                lineBuffer.append(text, i, text.length)
+                break
+            }
+            lineBuffer.append(text, i, newline)
+            pushCompleted()
+            i = newline + 1
+        }
+        // A single very long line (no newline, e.g. a progress bar) must not grow
+        // without bound either: break it so it stays one cheap row.
+        if (lineBuffer.length > MAX_LINE_CHARS) pushCompleted()
+    }
+
+    private fun pushCompleted() {
+        completedLines.addLast(lineBuffer.toString())
+        lineBuffer.setLength(0)
+        while (completedLines.size > MAX_LINES) completedLines.removeFirst()
+    }
+
+    /** Republishes the visible rows: completed lines plus the line still being written. */
+    private fun publishLines() {
+        val pending = lineBuffer.toString()
+        val snapshot = ArrayList<String>(completedLines.size + if (pending.isEmpty()) 0 else 1)
+        snapshot.addAll(completedLines)
+        if (pending.isNotEmpty()) snapshot.add(pending)
+        _lines.value = snapshot
     }
 
     private fun emitLine(text: String) = append("$text\n")

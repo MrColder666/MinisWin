@@ -1,5 +1,49 @@
 # Changelog
 
+## [v0.8.5] — 2026-12-08
+
+UI 正确性批次（第 3a 批）。这一版只处理**界面**：看不见、点不动、卡住、显示错的，
+每一条都能一句话说出「用户原来会看到什么」。
+
+### 修复
+- **终端把整个应用卡死（P0）**：控制台原来把整份 transcript（上限 20 万字符）交给
+  一个 `Text` 放在 `verticalScroll` 里，shell 每写 8 KB 就要在 UI 线程上重新排版整个
+  字符串 —— 一条 `dir /s`、`git log` 就能把窗口冻住到命令结束。现在 `TerminalSession`
+  发布**有界行列表**（环形缓冲，最后 2 000 行），终端用 `LazyColumn` + `LazyListState`
+  渲染、自动跟随尾部；单字符串形式只留给复制/导出。`clearVersion` 语义不变。
+- **Ctrl+C 什么也不做（P1）**：按钮调的是 `sendInterrupt()`（往管道写一个 0x03，
+  没有 VINTR 就没人理），现在调 `session.interrupt()`：说明「管道没有 SIGINT」并在
+  终端里写明已终止当前进程、正在重启 shell，然后真的重启。
+- **预览页把浏览器标签页永久占住（P1）**：`_preview` 一旦设置，关掉 dock、切到
+  终端/文件再切回来都还在，holder 死了就只剩一个空白框。现在 `close()` 与任何
+  「切到非浏览器标签」都会清掉 `_preview`；holder 已销毁或没有 URL 时显示
+  **「此页面已关闭」+ 返回网页**。
+- **浏览器处于「永久 null」状态（P1）**：`component()` 在 CEF 还没建完浏览器时返回
+  null 是正常的，但合成把它 `remember` 住了，于是「这个标签页还没有浏览器」会跟着这个
+  屏幕一辈子，重开 dock 也没用。现在合成拿到的是一个**立即存在的 `JPanel` 外壳**，
+  真正的浏览器由协程（IO 线程，EDT 上创建）填进去；崩溃的渲染进程通过
+  「重新加载页面」→ `recreate()` 换一个新浏览器，不再只剩空白。
+- **文件列表在合成线程上跑（P1）**：`remember { listDirectory(...) }` 会在 UI 线程上做
+  `listFiles` + 每个子项 3 次 stat + 整体排序，大目录要卡 0.5–3 秒且没有任何提示。
+  现在改成 `produceState` + `Dispatchers.IO`（键是目录与「显示隐藏」），带**加载中**
+  与**失败重试**状态，并且 `take(2 000)` 在任何 stat 之前生效。
+- **「+」永远不会新建标签页（P1）**：`ensureTabForUI()` 只是选中第一个已存在的标签，
+  所以点击看着像没反应。现在走 `selectOrCreateTabForURL("about:blank")`，真的新建并选中。
+- **每次「打开终端」都漏一个 PowerShell 进程（P1）**：`openTerminal()` 直接换掉
+  `_terminal`，旧 session 没人 `stop()`。现在被替换的会话会被停掉（dock 自己的默认会话
+  除外），默认会话仍由 `Shutdown` 在退出时终止。
+- **文件预览弹出一个空白系统窗口（P1）**：`Routes.FILE_PREVIEW` 是 `dialog()` 目的地，
+  桌面端就是一个真的第二窗口，而桌面替身什么都不画 —— 空白窗口闪一下、抢走焦点，还可能
+  卡住。现在文件在 dock 里直接打开（不再经由该路由），而该路由万一仍被走到（深链接），
+  替身画的是**「已在右侧打开」提示**而不是空白。
+- **聊天两栏判断无视 dock（P1）**：`currentWindowAdaptiveInfo()` 量的是整个窗口，所以
+  dock 打开时会话列表仍占 340 dp，消息列只剩 ~344 dp（比手机还窄）。现在 `DockPanel`
+  把真实宽度（含拖拽条）发布到 `DockController.occupiedWidthDp`，桌面版
+  `currentWindowAdaptiveInfo()` 把它减掉，两栏按**内容宽度**决策。
+- **浏览器标签页可能一整个会话都不可用（P1）**：`remember { MinisApp.sharedBrowserTabPool }`
+  一旦在子系统未就绪时抛异常，就把 null 钉死一辈子。现在以 `CefRuntime.phase` 为键
+  重新求值，并在 Chromium 启动过程中带退避重试；失败时显示真实原因。
+
 ## [v0.8.4] — 2026-12-07
 
 正确性批次（第 2 批）。这一版处理的不是崩溃，而是**「看起来生效、实际什么都没做」**：

@@ -6,12 +6,16 @@ import com.openminis.app.logging.AppLogger
 import com.openminis.desktop.platform.AppPaths
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import org.cef.CefClient
 import org.cef.browser.CefBrowser
 import org.cef.browser.CefDevToolsClient
 import org.cef.network.CefCookie
 import org.cef.network.CefCookieManager
 import org.json.JSONObject
+import java.awt.BorderLayout
 import java.awt.Component
 import java.awt.Container
 import java.awt.image.BufferedImage
@@ -114,6 +118,18 @@ class CefTabSession(
     @Volatile
     private var created = false
 
+    /**
+     * [created] as Compose state (v0.8.5).
+     *
+     * `component()` can legitimately return null while CEF is still building the
+     * browser (`onAfterCreated` has not run yet). A composable that remembered
+     * that null showed "this tab has no browser yet" for the life of the screen —
+     * closing and reopening the dock did not help, because the browser *was*
+     * created later, quietly. The UI keys its mount effect on this instead.
+     */
+    private val _createdState = MutableStateFlow(false)
+    val createdState: StateFlow<Boolean> = _createdState.asStateFlow()
+
     private val createMonitor = Object()
 
     /** A cookie / download / CDP request needs the browser alive. */
@@ -148,11 +164,13 @@ class CefTabSession(
 
         override fun onBrowserCreated() {
             created = true
+            _createdState.value = true
             synchronized(createMonitor) { createMonitor.notifyAll() }
         }
 
         override fun onBrowserClosed() {
             created = false
+            _createdState.value = false
             synchronized(stateLock) {
                 browser = null
                 val served = client
@@ -252,10 +270,92 @@ class CefTabSession(
         }
     }
 
-    /** The AWT component to mount; null when Chromium is not up. */
+    /**
+     * The AWT component to mount; null when Chromium is not up *yet*.
+     *
+     * Blocking by nature (it creates the browser on the EDT and waits for
+     * `onAfterCreated`): call it from [Dispatchers.IO], never from composition.
+     * Prefer [attachTo], which never hands the composition a null.
+     */
     fun component(): Component? {
         val created = ensureBrowser() ?: return null
         return onAwt { runCatching { created.uiComponent }.getOrNull() }
+    }
+
+    /**
+     * Attaches this tab's Chromium component to [host] — a stable Swing wrapper
+     * the composition owns and mounts immediately (v0.8.5).
+     *
+     * Returns true when the browser is live and its component is in [host]. The
+     * wrapper exists before Chromium does, so the composition never receives a
+     * null component to remember: a browser created a second later just appears
+     * in the panel that is already on screen.
+     *
+     * Call from [Dispatchers.IO]: with no browser yet this creates one (on the
+     * EDT, blocking this thread until CEF reports it).
+     */
+    fun attachTo(host: Container): Boolean {
+        val browser = ensureBrowser() ?: return false
+        return onAwt {
+            val component = runCatching { browser.uiComponent }.getOrNull()
+            if (component == null) {
+                false
+            } else {
+                if (component.parent !== host) {
+                    runCatching { (component.parent as? Container)?.remove(component) }
+                    host.removeAll()
+                    host.add(component, BorderLayout.CENTER)
+                    host.revalidate()
+                    host.repaint()
+                }
+                true
+            }
+        } ?: false
+    }
+
+    /** Unparents the browser component from [host]; the page stays alive. */
+    fun detachFrom(host: Container) {
+        onAwt {
+            host.components.toList().forEach { releaseComponent(it) }
+            host.removeAll()
+            host.revalidate()
+            host.repaint()
+            true
+        }
+    }
+
+    /**
+     * Throws the current browser away and builds a fresh one.
+     *
+     * This is the "crashed renderer" path: JCEF keeps the `CefBrowser` object of a
+     * dead renderer (its component paints nothing), so re-mounting it can never
+     * recover. Closing and recreating does, and the tab keeps its id and its pool
+     * slot — the page URL comes back from `manager.currentURL`.
+     */
+    fun recreate(): Boolean {
+        if (closed) return false
+        onAwt {
+            val current = synchronized(stateLock) {
+                val b = browser
+                browser = null
+                devTools = null
+                b
+            }
+            current?.let {
+                runCatching { (it.uiComponent?.parent as? Container)?.remove(it.uiComponent) }
+                runCatching { it.close(true) }
+            }
+            synchronized(stateLock) {
+                client?.let { served -> runCatching { served.dispose() } }
+                client = null
+            }
+            created = false
+            _createdState.value = false
+            true
+        }
+        manager.isRendererDead = false
+        AppLogger.info(TAG, "jcef: recreating the browser of tab $tabId")
+        return ensureBrowser() != null
     }
 
     /** Detach the component from whatever Swing container still holds it. */
@@ -275,6 +375,7 @@ class CefTabSession(
 
     fun close() {
         closed = true
+        _createdState.value = false
         onAwt {
             val current = synchronized(stateLock) {
                 val b = browser

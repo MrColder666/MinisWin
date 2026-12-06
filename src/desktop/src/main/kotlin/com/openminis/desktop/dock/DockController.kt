@@ -121,6 +121,24 @@ object DockController {
     private var seq = 0L
 
     /**
+     * Width the dock currently occupies, in dp (0 while it is not shown).
+     *
+     * The chat's session-list/message split is decided from
+     * `currentWindowAdaptiveInfo()`, which measures the *window* — so with the
+     * dock open the list still kept 340 dp and the message column was left with
+     * ~344 dp on a 1280 dp window, narrower than a phone. The dock publishes its
+     * real width here and the desktop `currentWindowAdaptiveInfo()` subtracts it
+     * (v0.8.5). Updated from `DockPanel`'s layout, only when the value changes.
+     */
+    private val _occupiedWidthDp = MutableStateFlow(0)
+    val occupiedWidthDp: StateFlow<Int> = _occupiedWidthDp.asStateFlow()
+
+    fun setOccupiedWidth(widthDp: Int) {
+        val clamped = widthDp.coerceAtLeast(0)
+        if (_occupiedWidthDp.value != clamped) _occupiedWidthDp.value = clamped
+    }
+
+    /**
      * The shell for the 终端 tab when no route handed one over. Kept here (not in
      * the composable) so switching dock tabs does not spawn a second PowerShell.
      */
@@ -129,13 +147,18 @@ object DockController {
     /**
      * The 终端 tab's own shell. Registered with [Shutdown] (v0.8.3) so 退出 kills
      * the PowerShell process (and its children) instead of leaving an orphan
-     * behind — a shell started from the dock used to survive the app.
+     * behind — a shell started from the dock used to survive the app. This is
+     * the *only* session the dock keeps when a route replaces it (see
+     * [openTerminal]).
      */
     fun defaultTerminalSession(context: Context): TerminalSession =
         defaultSession ?: TerminalSession(context.applicationContext).also {
             defaultSession = it
             com.openminis.desktop.system.Shutdown.registerSession(it)
         }
+
+    /** The dock's own shell, if it was ever created (shutdown uses it). */
+    val dockOwnedSession: TerminalSession? get() = defaultSession
 
     /** Tabs in display order (the strip and the tab row both walk it). */
     val visibleTabs: List<DockTab> get() = DockTab.entries
@@ -151,6 +174,14 @@ object DockController {
         // A shell handed over by a route is still a process this dock shows —
         // and still needs to be terminated on exit.
         com.openminis.desktop.system.Shutdown.registerSession(session)
+        // v0.8.5: every "open terminal" used to *drop* the previous session and
+        // leave its powershell.exe running (TerminalSession.stop() had no caller
+        // outside restart()). Stop the replaced shell unless it is the dock's own
+        // default, which stays alive for the tab strip.
+        val previous = _terminal.value?.session
+        if (previous != null && previous !== session && previous !== defaultSession) {
+            runCatching { previous.stop() }
+        }
         _terminal.value = TerminalTarget(session, initCommand, sessionId, ++seq)
         show(DockTab.TERMINAL)
     }
@@ -223,6 +254,11 @@ object DockController {
     }
 
     private fun show(tab: DockTab) {
+        // v0.8.5: a preview request takes the whole 浏览器 tab. Switching to
+        // 终端/文件 and back used to show that page *forever* (the request was
+        // never cleared), so the browser tab could never be used again. Leaving
+        // BROWSER drops it; the page itself belongs to its owner and stays alive.
+        if (tab != DockTab.BROWSER) _preview.value = null
         _state.value = _state.value.copy(visible = true, tab = tab, collapsed = false)
         save()
     }
@@ -237,8 +273,14 @@ object DockController {
         }
     }
 
-    /** Hide the panel. Sessions, tabs and pages stay alive for the next open. */
+    /**
+     * Hide the panel. Sessions, tabs and pages stay alive for the next open —
+     * but a *preview* request does not: it is owned by the route that asked for
+     * it, and keeping it meant reopening the dock always showed that page again
+     * with no way back to the browser (v0.8.5).
+     */
     fun close() {
+        _preview.value = null
         _state.value = _state.value.copy(visible = false)
         save()
     }

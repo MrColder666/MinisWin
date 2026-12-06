@@ -25,6 +25,7 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -34,6 +35,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import kotlin.math.roundToInt
 
 /**
  * The right-hand dock (decision #2 of `docs/DESKTOP-SHELL.md`).
@@ -60,11 +62,26 @@ import androidx.compose.ui.unit.dp
 @Composable
 fun DockPanel(containerWidth: Dp, modifier: Modifier = Modifier) {
     val state by DockController.state.collectAsState()
-    if (!state.visible) return
+    if (!state.visible) {
+        // The chat shell's pane decision must see the full window again.
+        SideEffect { DockController.setOccupiedWidth(0) }
+        return
+    }
 
     val minSide = minOf(320.dp, containerWidth * 0.5f)
     val maxSide = (containerWidth * DockController.MAX_WIDTH_FRACTION).coerceAtLeast(minSide)
     val expandedWidth = (containerWidth * state.widthFraction).coerceIn(minSide, maxSide)
+    val panelWidth = if (state.collapsed) DockController.COLLAPSED_WIDTH_DP.dp else expandedWidth
+    // The grab bar is only drawn when the body is; the chat must not look at it twice.
+    val handleWidth = if (state.collapsed) 0.dp else HANDLE_WIDTH_DP
+
+    // Publish what the dock really takes (handle included) so
+    // `currentWindowAdaptiveInfo()` can subtract it: the chat splits its panes on
+    // the *content* width, not on the whole window. SideEffect keeps the write out
+    // of the composition pass, and the setter de-duplicates.
+    SideEffect {
+        DockController.setOccupiedWidth((panelWidth + handleWidth).value.roundToInt())
+    }
 
     Row(modifier = modifier.fillMaxHeight()) {
         if (!state.collapsed) {
@@ -73,7 +90,7 @@ fun DockPanel(containerWidth: Dp, modifier: Modifier = Modifier) {
         Column(
             modifier = Modifier
                 .fillMaxHeight()
-                .width(if (state.collapsed) DockController.COLLAPSED_WIDTH_DP.dp else expandedWidth)
+                .width(panelWidth)
                 .background(MaterialTheme.colorScheme.surfaceContainerLow)
                 .fillMaxWidth(),
         ) {
@@ -93,6 +110,8 @@ fun DockPanel(containerWidth: Dp, modifier: Modifier = Modifier) {
     }
 }
 
+private val HANDLE_WIDTH_DP = 6.dp
+
 /** 6 dp grab bar on the dock's left edge. Dragging left widens the dock. */
 @Composable
 private fun DockResizeHandle(containerWidth: Dp) {
@@ -100,7 +119,7 @@ private fun DockResizeHandle(containerWidth: Dp) {
     Box(
         modifier = Modifier
             .fillMaxHeight()
-            .width(6.dp)
+            .width(HANDLE_WIDTH_DP)
             .background(MaterialTheme.colorScheme.surfaceVariant)
             .pointerInput(Unit) {
                 detectDragGestures(

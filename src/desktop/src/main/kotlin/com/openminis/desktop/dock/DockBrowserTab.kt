@@ -42,6 +42,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -61,7 +62,10 @@ import com.openminis.app.browser.BrowserTabPool
 import com.openminis.app.ui.browser.BrowserWebView
 import com.openminis.app.ui.preview.WebPreviewDockContent
 import com.openminis.desktop.web.CefRuntime
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.withContext
 
 /**
  * 浏览器 tab: the *same* browser the agent drives.
@@ -84,18 +88,52 @@ fun DockBrowserTab() {
     val preview by DockController.previewTarget.collectAsState()
 
     preview?.let { active ->
-        WebPreviewDockContent(
-            holder = active.holder,
-            fallbackTitle = active.title,
-            onClose = { DockController.closePreview() },
-        )
+        // A preview request owns the tab *while it is valid*: its holder may have
+        // been destroyed by its owner (the chat closed the page), and mounting a
+        // dead holder left a blank pane with no controls at all (v0.8.5).
+        if (active.holder.isDead || active.holder.currentUrl.isNullOrBlank()) {
+            ClosedPreview(
+                title = active.title,
+                onBack = { DockController.closePreview() },
+            )
+        } else {
+            WebPreviewDockContent(
+                holder = active.holder,
+                fallbackTitle = active.title,
+                onClose = { DockController.closePreview() },
+            )
+        }
         return
     }
 
-    val fallbackPool = remember { runCatching { MinisApp.sharedBrowserTabPool }.getOrNull() }
+    // v0.8.5: this used to be `remember { … }`, which pinned a null for the whole
+    // session when the lazy pool threw or the subsystems were not up yet — the
+    // browser tab then said "还没有可用的标签池" until the app restarted. It is now
+    // re-evaluated whenever Chromium's phase changes, and retried while it is
+    // still starting.
+    val phase by CefRuntime.phase.collectAsState()
+    val fallbackPool by produceState<BrowserTabPool?>(initialValue = null, phase) {
+        var attempts = 0
+        while (value == null && attempts < 20) {
+            if (phase is CefRuntime.Phase.Failed) break
+            value = withContext(Dispatchers.IO) {
+                runCatching { MinisApp.sharedBrowserTabPool }.getOrNull()
+            }
+            if (value == null) {
+                attempts++
+                delay(500)
+            }
+        }
+    }
     val pool: BrowserTabPool? = target?.pool ?: fallbackPool
     if (pool == null) {
-        DockEmpty("浏览器还没有可用的标签池。")
+        DockEmpty(
+            when (phase) {
+                is CefRuntime.Phase.Failed -> "浏览器引擎未能启动：${(phase as CefRuntime.Phase.Failed).reason}"
+                is CefRuntime.Phase.Ready -> "标签池还在创建，稍等一下…"
+                else -> "浏览器还没有可用的标签池（Chromium 启动中）。"
+            },
+        )
         return
     }
 
@@ -176,6 +214,33 @@ fun DockBrowserTab() {
             BrowserPanel.HISTORY -> HistoryPanel(pool, target, Modifier.fillMaxWidth().weight(1f))
             BrowserPanel.SETTINGS -> SettingsPanel(pool, Modifier.fillMaxWidth().weight(1f))
         }
+    }
+}
+
+/**
+ * The preview request's holder is gone (the chat closed the page, or its owner
+ * dropped it): say so instead of mounting nothing.
+ */
+@Composable
+private fun ClosedPreview(title: String, onBack: () -> Unit) {
+    Column(
+        modifier = Modifier.fillMaxSize().padding(16.dp),
+        verticalArrangement = Arrangement.Center,
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text("此页面已关闭", style = MaterialTheme.typography.titleSmall)
+        if (title.isNotBlank()) {
+            Spacer(Modifier.height(6.dp))
+            Text(
+                text = title,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        Spacer(Modifier.height(12.dp))
+        TextButton(onClick = onBack) { Text("返回网页") }
     }
 }
 
@@ -283,7 +348,14 @@ private fun BrowserTabStrip(pool: BrowserTabPool, tabs: List<BrowserTabPool.Tab>
                 }
             }
         }
-        IconButton(onClick = { pool.selectTab(pool.ensureTabForUI().id) }, modifier = Modifier.size(26.dp)) {
+        // A real new tab: `ensureTabForUI()` only *selects* the first existing
+        // tab, so "+" did nothing visible (v0.8.5).
+        IconButton(
+            onClick = {
+                pool.selectOrCreateTabForURL("about:blank")?.let { pool.selectTab(it.id) }
+            },
+            modifier = Modifier.size(26.dp),
+        ) {
             Icon(Icons.Outlined.Add, contentDescription = "新标签页", modifier = Modifier.size(16.dp))
         }
     }
