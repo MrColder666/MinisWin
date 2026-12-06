@@ -13,7 +13,7 @@ plugins {
 }
 
 group = "com.openminis"
-version = "0.8.2"
+version = "0.8.3"
 
 // The upstream UI libraries pull kotlin-stdlib 2.4.x, whose metadata a 2.2.20
 // compiler refuses to read. Pin the stdlib (and drop the legacy jdk7/jdk8
@@ -427,7 +427,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi, TargetFormat.Exe)
             packageName = "Minis"
-            packageVersion = "0.8.2"
+            packageVersion = "0.8.3"
             description = "Minis for Windows"
             vendor = "OpenMinis (GPLv3)"
             // Chromium ships inside the image: <root>/windows/** is merged into

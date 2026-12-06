@@ -1,6 +1,7 @@
 package com.openminis.desktop.system
 
 import com.openminis.app.logging.AppLogger
+import kotlinx.coroutines.launch
 
 /**
  * 开机自启 (decision #4) — `HKCU\Software\Microsoft\Windows\CurrentVersion\Run`.
@@ -99,16 +100,18 @@ object AutoStart {
         val exe = AppIdentity.executable?.absolutePath
         val result = reg(listOf("query", RUN_KEY, "/v", VALUE_NAME))
         if (result.error != null) {
-            return Status(currentExe = exe, error = result.error, message = "无法读取注册表：${result.error}")
+            return Status(currentExe = exe, error = result.error, message = "无法读取注册表：${result.error}").also {
+                lastStatus = it
+            }
         }
         if (result.exitCode != 0) {
             // "ERROR: The system was unable to find the specified registry key
             // or value." — not an error for us: it just means autostart is off.
-            return Status(enabled = false, currentExe = exe)
+            return Status(enabled = false, currentExe = exe).also { lastStatus = it }
         }
         val command = parseValueData(result.output)
         if (command.isNullOrBlank()) {
-            return Status(enabled = false, currentExe = exe)
+            return Status(enabled = false, currentExe = exe).also { lastStatus = it }
         }
         val unquoted = command.trim().removeSurrounding("\"")
         return Status(
@@ -116,8 +119,40 @@ object AutoStart {
             command = command,
             currentExe = exe,
             matchesCurrentExe = exe != null && unquoted.equals(exe, ignoreCase = true),
-        )
+        ).also { lastStatus = it }
     }
+
+    /**
+     * The most recent [status], or null before the first query. 桌面设置 opens
+     * with this so the switch does not start out saying "已关闭" and flip a
+     * moment later.
+     */
+    fun cached(): Status? = lastStatus
+
+    /**
+     * Starts the `reg query` **off the startup thread** (v0.8.3).
+     *
+     * [status] is a child process with a 5 s timeout. `SystemIntegration.install`
+     * used to call it inline just to put the answer in a log line, so on a
+     * machine where `reg.exe` is slow (or blocked by policy) the window appeared
+     * up to five seconds late — with the user already concluding it had not
+     * started. The window now comes first and this fills [cached] behind it.
+     */
+    fun prefetch() {
+        if (prefetchStarted.compareAndSet(false, true)) {
+            scope.launch { runCatching { status() } }
+        }
+    }
+
+    @Volatile
+    private var lastStatus: Status? = null
+
+    private val prefetchStarted = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    private val scope = kotlinx.coroutines.CoroutineScope(
+        kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO +
+            com.openminis.desktop.system.CrashHandler.handler("autostart"),
+    )
 
     /**
      * `reg query` prints

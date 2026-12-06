@@ -22,8 +22,11 @@ open class Context {
             dataDir = android.content.Context.root().toString()
         }
 
-    open val filesDir: File = root().resolve("files").toFile()
-    open val cacheDir: File = root().resolve("cache").toFile()
+    // Getters, not `val`s: the data root can move to %TEMP%\Minis during
+    // startup (AppPaths.adoptFallbackRoot) and a directory captured here at
+    // construction time would keep pointing at the unwritable one.
+    open val filesDir: File get() = root().resolve("files").toFile()
+    open val cacheDir: File get() = root().resolve("cache").toFile()
     open val noBackupFilesDir: File = root().resolve("no_backup").toFile()
     open val externalCacheDir: File? = root().resolve("external_cache").toFile()
 
@@ -193,15 +196,18 @@ open class Context {
         const val MODE_WORLD_READABLE = 2
         const val MODE_WORLD_WRITEABLE = 1
 
-        /** %LOCALAPPDATA%\Minis, or ~/.minis off Windows. */
         /** Process-wide preference stores, one per name (see [getSharedPreferences]). */
         private val sharedPrefs = HashMap<String, SharedPreferences>()
 
+        /**
+         * The app's data directory — delegated to [com.openminis.desktop.platform.AppPaths]
+         * since v0.8.3. It used to recompute `%LOCALAPPDATA%\Minis` here, which meant a
+         * startup that had to fall back to `%TEMP%\Minis` (unwritable roaming profile)
+         * still had preferences, logs and databases pointing at the directory that had
+         * just failed the probe.
+         */
         fun root(): java.nio.file.Path =
-            java.nio.file.Paths.get(
-                System.getenv("LOCALAPPDATA") ?: System.getProperty("user.home"),
-                "Minis",
-            ).also { runCatching { java.nio.file.Files.createDirectories(it) } }
+            com.openminis.desktop.platform.AppPaths.root.also { runCatching { java.nio.file.Files.createDirectories(it) } }
     }
 }
 

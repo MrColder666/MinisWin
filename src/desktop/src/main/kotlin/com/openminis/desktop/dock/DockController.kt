@@ -126,8 +126,16 @@ object DockController {
      */
     private var defaultSession: TerminalSession? = null
 
+    /**
+     * The 终端 tab's own shell. Registered with [Shutdown] (v0.8.3) so 退出 kills
+     * the PowerShell process (and its children) instead of leaving an orphan
+     * behind — a shell started from the dock used to survive the app.
+     */
     fun defaultTerminalSession(context: Context): TerminalSession =
-        defaultSession ?: TerminalSession(context.applicationContext).also { defaultSession = it }
+        defaultSession ?: TerminalSession(context.applicationContext).also {
+            defaultSession = it
+            com.openminis.desktop.system.Shutdown.registerSession(it)
+        }
 
     /** Tabs in display order (the strip and the tab row both walk it). */
     val visibleTabs: List<DockTab> get() = DockTab.entries
@@ -140,6 +148,9 @@ object DockController {
         initCommand: String? = null,
         sessionId: String? = null,
     ) {
+        // A shell handed over by a route is still a process this dock shows —
+        // and still needs to be terminated on exit.
+        com.openminis.desktop.system.Shutdown.registerSession(session)
         _terminal.value = TerminalTarget(session, initCommand, sessionId, ++seq)
         show(DockTab.TERMINAL)
     }

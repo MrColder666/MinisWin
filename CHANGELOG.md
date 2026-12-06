@@ -1,5 +1,44 @@
 # Changelog
 
+## [v0.8.3] — 2026-12-07
+
+稳定性批次（第 1 批）。这一版解决的是「装了打不开 / 点了没反应」这一类没有任何痕迹的失败：
+之前**没有崩溃处理器，也没有崩溃日志**，`main()` 里任何异常都会让进程静默退出。
+
+### 新增
+- **崩溃兜底**：`main()` 第一件事就是安装 `Thread.setDefaultUncaughtExceptionHandler` 和应用级
+  作用域的 `CoroutineExceptionHandler`，两者都追加到
+  `%LOCALAPPDATA%\Minis\logs\crash-<yyyyMMdd>.log`（时间戳 / 线程 / 完整调用栈 / pid / 数据目录）。
+  主线程或 EDT 死亡、以及 `runApp()` 抛出的启动失败，会再用**纯 Swing** 弹一个
+  「Minis 启动失败」+ 日志路径的对话框（Compose 挂了也能显示），然后走统一退出流程。
+- **日志默认开启**：`AppLogger.primeContext` + `AppLogger.init` 之后立即把文件日志打开
+  （不再需要用户先在设置里勾选 —— 打不开设置的那个人正是最需要日志的人）。
+- **`Shutdown`（统一退出）**：托盘图标 → dock 创建的终端会话（含默认终端，销毁子进程 →
+  `CefRuntime.dispose()`（3 秒上限）→ 删除 `instance.port` → flush 日志。
+  由 `Runtime.addShutdownHook`、`WindowController.exit()`、更新安装前的退出路径统一调用；
+  `CefRuntime.dispose()` 在此之前**根本没有调用方**。
+- **数据目录可写性校验**：`AppPaths.ensureWritable()` 启动时对每个根目录建目录 + 写读删探针；
+  失败时弹窗点名是哪个路径，并给出「改用 %TEMP%\Minis 启动」或「退出」两个选项，
+  绝不带着不可写的目录继续启动。回退时 `android.content.Context.root()` 也跟随新根目录。
+
+### 修复
+- **单实例握手**（第二个进程会把参数交给已在运行的窗口）：
+  - 取锁结果改成三态 `ACQUIRED / HELD / BROKEN`；`BROKEN`（异常）不再被当成「我是主实例」
+    （原来的 `getOrDefault(true)` 会让两个进程都以为自己是主实例）。
+  - `HELD` 时最多轮询 `instance.port` 3 秒（主实例取锁后几毫秒才写这个文件，只读一次是竞态）；
+    文件里同时写 **pid**，用 `ProcessHandle` 判断存活 —— pid 已死的残留文件不再被相信。
+  - 转发必须收到 `MINIS/1-OK` 应答（1 秒超时）才算交接成功；没应答就重新抢锁、自己当主实例，
+    而不是「写成功就退出」把这次启动吞掉。
+  - 退出时（shutdown hook）删除 `instance.port` 并关闭 `ServerSocket`；accept 循环在 socket
+    关闭后退出（原来是 `continue` → 空转吃满一个核）。
+- **启动不再被阻塞**：`AutoStart.status()`（5 秒超时的 `reg.exe`）和 Windows 深浅色查询
+  （`reg.exe`，1.5 秒）都搬出启动线程 —— 窗口先出来，结果在 `Dispatchers.IO` 上算完再填进
+  桌面设置界面（启动路径只剩本地文件读写）。`ComputerUse.install()` 的三个文件写入改为非致命
+  并记录失败原因。
+- **`LaunchedEffect(window)`**：`WindowController.attach` 与 `SystemIntegration.onWindowReady`
+  各自 `runCatching` + 记录，后者放在 `finally` 里 —— attach 抛异常时，启动这个进程的那次点击
+  的参数（例如打开某个会话）不会再被丢掉。
+
 ## [v0.8.2] — 2026-12-06
 
 两个装完之后才暴露的运行时 bug：一个按钮永远失败，一个设置页完全无效。

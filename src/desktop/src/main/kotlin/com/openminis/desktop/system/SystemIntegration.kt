@@ -73,9 +73,16 @@ object SystemIntegration {
         AppLogger.info(
             TAG,
             "shell ready: tray=${TrayIcon.statusText()} instance=${SingleInstance.describe()} " +
-                "launcher=${AppIdentity.executable?.absolutePath ?: "dev"} " +
-                "tokens=${initialTokens.size} autostart=${runCatching { AutoStart.status().enabled }.getOrDefault(false)}",
+                "launcher=${AppIdentity.executable?.absolutePath ?: "dev"} tokens=${initialTokens.size}",
         )
+        // 开机自启 is a `reg.exe` child process with a 5 s timeout. It used to be
+        // queried right here — on the startup thread, before the first frame —
+        // just to fill in a log line; on a locked-down machine that was five
+        // seconds of "Minis did not start". Ask in the background instead; the
+        // answer lands in `AutoStart.cached()` for 桌面设置.
+        AutoStart.prefetch()
+        // Same for the Windows dark-mode query: DesktopAppearance.install()
+        // schedules it on Dispatchers.IO and returns immediately.
         return true
     }
 

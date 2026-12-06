@@ -177,9 +177,18 @@ object WindowController {
 
     fun requestRoute(route: String) = request(route, null)
 
-    /** Real exit: drop the tray icon first, then let `application` end. */
+    /**
+     * Real exit: one path for everything.
+     *
+     * v0.8.2 dropped the tray icon and asked Compose to end — the dock's
+     * PowerShell children, the bundled Chromium and the single-instance files
+     * outlived the window until the JVM hook noticed. [Shutdown.run] is
+     * idempotent, so the JVM hook firing afterwards is a no-op.
+     */
     fun exit() {
-        TrayIcon.uninstall()
+        AppLogger.info(TAG, "exit requested")
+        runCatching { Shutdown.run(reason = "window-exit") }
+            .onFailure { AppLogger.warning(TAG, "shutdown cleanup failed: ${it.message}") }
         val action = exitAction
         onEdt {
             if (action != null) {

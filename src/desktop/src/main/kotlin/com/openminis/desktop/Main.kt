@@ -21,6 +21,7 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.rememberNavController
+import com.openminis.app.BuildConfig
 import com.openminis.app.MinisApp
 import com.openminis.app.i18n.Strings
 import com.openminis.app.logging.AppLogger
@@ -30,12 +31,15 @@ import com.openminis.app.ui.theme.MinisTheme
 import com.openminis.desktop.dock.DockPanel
 import com.openminis.desktop.platform.AppContext
 import com.openminis.desktop.platform.AppIcon
+import com.openminis.desktop.platform.AppPaths
 import com.openminis.desktop.platform.DesktopAppearance
 import com.openminis.desktop.platform.ComputerUse
 import com.openminis.desktop.platform.FilePickers
+import com.openminis.desktop.system.CrashHandler
 import com.openminis.desktop.system.DesktopSettingsScreen
 import com.openminis.desktop.system.DesktopSettingsWindow
 import com.openminis.desktop.system.NotificationBanner
+import com.openminis.desktop.system.Shutdown
 import com.openminis.desktop.system.SystemIntegration
 import com.openminis.desktop.system.WindowController
 import com.openminis.desktop.web.CefBrowserEngine
@@ -62,30 +66,190 @@ import com.openminis.desktop.web.CefBrowserEngine
  * width, so the split is the user's to set and it survives a restart.
  */
 fun main(args: Array<String>) {
-    // System shell first: settings, AUMID file, single instance, launch
-    // arguments, notification sources. A `false` return means a Minis is
-    // already running and this process just handed its arguments over (a toast
-    // click, a second Start-Menu launch) — nothing else to start.
-    if (!SystemIntegration.install(args)) return
+    // ---------------------------------------------------------------- 0. crash
+    // Nothing below this line may fail invisibly. v0.8.2 installed no handler
+    // at all, so a startup exception on a real Windows machine left nothing
+    // behind: no window, no log, no message (the "打不开 / 没反应" report).
+    // Installed *first*, before any code that could throw.
+    CrashHandler.install()
 
-    // Settings → Appearance is the app's own preference file; read it before the
-    // first frame and follow it afterwards (MinisTheme below is driven by it).
-    DesktopAppearance.install(AppContext)
+    // -------------------------------------------------------------- 1. storage
+    // Before anything touches %LOCALAPPDATA%: probe every root directory, and if
+    // one is not writable ask the user (改用 %TEMP%\Minis / 退出) instead of
+    // continuing into a launch that will die on its first preference write.
+    if (!ensureDataDirectory()) {
+        AppLogger.warning("Desktop", "startup stopped: the data directory is not writable")
+        return
+    }
 
-    // Upstream picks files through SAF; on the desktop this installs the
-    // native Windows dialogs behind that contract.
-    FilePickers.install()
-    // browser_use: every action is answered by the bundled Chromium. Installing
-    // the engine is cheap and side-effect free — Chromium itself starts lazily,
-    // and if it cannot start the engine answers a readable error per action
-    // instead of the app failing to launch.
-    CefBrowserEngine.install()
-    // Native computer-use helper (screenshot / mouse / keyboard / UIA) plus the
-    // skill that teaches the agent how to drive it. Installed next to the data
-    // directory and added to every shell command's PATH.
-    ComputerUse.install(com.openminis.app.BuildConfig.VERSION_NAME)
-    runApp()
+    // -------------------------------------------------------------- 2. logging
+    // Prime + initialise AppLogger now that AppPaths is known, and switch file
+    // logging ON by default: the user who cannot get far enough to open
+    // Settings is exactly the one who needs the log.
+    startLogging()
+
+    // ------------------------------------------------------------- 3. shutdown
+    // Every exit path converges on Shutdown.run() (see item 3): the JVM hook
+    // covers Ctrl-C, Task Manager's End Task and any System.exit we miss.
+    Shutdown.installHook()
+
+    try {
+        AppLogger.info("Desktop", "Minis ${BuildConfig.VERSION_NAME} starting: root=${AppPaths.describe()}")
+
+        // System shell: settings, AUMID file, single instance, launch
+        // arguments, notification sources. A `false` return means a Minis is
+        // already running and this process handed its arguments over *and had
+        // them acknowledged* (a toast click, a second Start-Menu launch).
+        if (!SystemIntegration.install(args)) {
+            AppLogger.info("Desktop", "arguments forwarded to the running instance; exiting")
+            Shutdown.run(reason = "forwarded")
+            return
+        }
+
+        // Settings → Appearance is the app's own preference file; read it before
+        // the first frame and follow it afterwards (MinisTheme below is driven by
+        // it). Since v0.8.3 this only reads local files: the Windows dark-mode
+        // query it used to run inline (`reg.exe`, 1.5 s timeout) now happens in
+        // the background, so a locked-down machine cannot add seconds in front of
+        // the first frame.
+        DesktopAppearance.install(AppContext)
+
+        // Upstream picks files through SAF; on the desktop this installs the
+        // native Windows dialogs behind that contract.
+        FilePickers.install()
+        // browser_use: every action is answered by the bundled Chromium. Installing
+        // the engine is cheap and side-effect free — Chromium itself starts lazily,
+        // and if it cannot start the engine answers a readable error per action
+        // instead of the app failing to launch.
+        CefBrowserEngine.install()
+        // Native computer-use helper (screenshot / mouse / keyboard / UIA) plus the
+        // skill that teaches the agent how to drive it. Writes three small files
+        // next to the data directory; a failure costs the helper, never the launch.
+        runCatching { ComputerUse.install(BuildConfig.VERSION_NAME) }
+            .onFailure {
+                CrashHandler.record(it, origin = "bootstrap[ComputerUse.install]", fatal = false)
+            }
+
+        runApp()
+    } catch (t: Throwable) {
+        // Either the bootstrap threw, or the Compose application block did.
+        // Log it, show "Minis 启动失败" + the crash log path, exit cleanly.
+        CrashHandler.fatalStartup(t, phase = "startup")
+    }
 }
+
+/**
+ * Item 5 of the stability batch: the data directory is probed **before** any
+ * other code writes into it.
+ *
+ * `%LOCALAPPDATA%` can exist and still reject writes — a roaming profile on a
+ * read-only share, a redirected folder, an antivirus lock, a full disk. v0.8.2
+ * swallowed every `mkdirs()` failure and died later, inside the composition,
+ * with nothing on screen. Here the user is told which exact path failed and is
+ * offered the two options that actually work: run from `%TEMP%\Minis` this time,
+ * or quit.
+ *
+ * @return true to continue starting (possibly from the fallback root).
+ */
+private fun ensureDataDirectory(): Boolean {
+    val probes = runCatching { AppPaths.ensureWritable() }.getOrElse { emptyList() }
+    val failed = probes.filter { !it.ok }
+    if (failed.isEmpty()) return true
+
+    val details = failed.joinToString("\n") { probe ->
+        "${probe.dir}\n    ${probe.error ?: "不可写"}"
+    }
+    val choice = askChoice(
+        title = "Minis 无法写入数据目录",
+        message = buildString {
+            append("Minis 需要在这些目录里读写文件，但写入失败：\n\n")
+            append(details)
+            append("\n\n如果只是本次临时使用，可以改用 %TEMP%\\Minis 启动（设置和对话历史会留在临时目录）。")
+        },
+        options = arrayOf("改用 %TEMP%\\Minis 启动", "退出"),
+    )
+    if (choice != 0) {
+        // Never continue silently into a data directory we know is unusable.
+        return false
+    }
+    val retried = runCatching { AppPaths.adoptFallbackRoot() }.getOrElse { emptyList() }
+    val stillFailing = retried.filter { !it.ok }
+    if (stillFailing.isNotEmpty()) {
+        askChoice(
+            title = "Minis 无法启动",
+            message = "临时目录也无法写入：\n\n" +
+                stillFailing.joinToString("\n") { "${it.dir} — ${it.error ?: "不可写"}" } +
+                "\n\n请检查磁盘空间或安全软件设置后再试。",
+            options = arrayOf("退出"),
+        )
+        return false
+    }
+    return true
+}
+
+/**
+ * Initialises the upstream logger and turns file logging on.
+ *
+ * Desktop policy (v0.8.3): **on by default**. The setting still exists in
+ * upstream's 设置 → 日志, but a fresh install must not require it — the app that
+ * cannot open its settings window is precisely the one whose log is needed.
+ */
+private fun startLogging() {
+    runCatching {
+        AppLogger.primeContext(AppContext)
+        AppLogger.init(AppContext)
+        if (!AppLogger.isEnabled(AppContext)) AppLogger.setEnabled(AppContext, true)
+        // Banner only now: the data directory has already been probed, so the
+        // file is written where the crash records will really land.
+        CrashHandler.armed(source = "v${BuildConfig.VERSION_NAME}")
+        AppLogger.info(
+            "Desktop",
+            "logging ready (dir=${AppPaths.logs}) crash log=${CrashHandler.describe()}",
+        )
+    }.onFailure {
+        // A failed logger must not stop the app; the crash log still works.
+        System.err.println("Minis: AppLogger init failed: ${it.message}")
+        CrashHandler.record(it, origin = "bootstrap[AppLogger.init]", fatal = false)
+    }
+}
+
+/**
+ * A pure-Swing multiple-choice box, safe to call from `main()` (i.e. not on the
+ * EDT) before Compose exists. The last option is the default, which is always
+ * the conservative one ("退出").
+ */
+private fun askChoice(title: String, message: String, options: Array<String>): Int {
+    var choice = options.size - 1
+    runCatching {
+        if (javax.swing.SwingUtilities.isEventDispatchThread()) {
+            choice = showChoice(title, message, options)
+        } else {
+            javax.swing.SwingUtilities.invokeAndWait {
+                choice = showChoice(title, message, options)
+            }
+        }
+    }.onFailure {
+        System.err.println("Minis: $title — could not show a dialog (${it.message}): $message")
+    }
+    return choice
+}
+
+private fun showChoice(title: String, message: String, options: Array<String>): Int =
+    try {
+        javax.swing.JOptionPane.showOptionDialog(
+            null,
+            message,
+            title,
+            javax.swing.JOptionPane.DEFAULT_OPTION,
+            javax.swing.JOptionPane.ERROR_MESSAGE,
+            null,
+            options,
+            options.last(),
+        )
+    } catch (t: Throwable) {
+        System.err.println("Minis: $title — $message")
+        options.size - 1
+    }
 
 private fun runApp() = application {
     val exit: () -> Unit = { exitApplication() }
@@ -129,18 +293,36 @@ private fun runApp() = application {
         // The frame exists only inside this scope: hand it to the shell once,
         // which installs the tray icon, the focus tracking decision #7 needs
         // and the exit action behind the tray's 退出.
+        //
+        // v0.8.3: both calls are wrapped, and onWindowReady runs in a `finally`.
+        // A throwing `attach` (no tray, no Toolkit) used to abort the effect, so
+        // the launch tokens of the click that started the app were never
+        // flushed — the app opened on the wrong screen with no explanation.
         LaunchedEffect(window) {
-            WindowController.attach(window, exit)
-            SystemIntegration.onWindowReady()
+            try {
+                runCatching { WindowController.attach(window, exit) }
+                    .onFailure {
+                        AppLogger.error("Desktop", "window attach failed: ${it::class.simpleName}: ${it.message}")
+                        CrashHandler.record(it, origin = "ui[WindowController.attach]", fatal = false)
+                    }
+            } finally {
+                runCatching { SystemIntegration.onWindowReady() }
+                    .onFailure {
+                        AppLogger.warning("Desktop", "onWindowReady failed: ${it.message}")
+                        CrashHandler.record(it, origin = "ui[SystemIntegration.onWindowReady]", fatal = false)
+                    }
+            }
             // A real-machine nicety: coming back to the window is the moment the
             // user expects the system theme to have been re-read.
-            window.addWindowFocusListener(object : java.awt.event.WindowFocusListener {
-                override fun windowGainedFocus(e: java.awt.event.WindowEvent?) {
-                    DesktopAppearance.refreshSystemTheme()
-                }
+            runCatching {
+                window.addWindowFocusListener(object : java.awt.event.WindowFocusListener {
+                    override fun windowGainedFocus(e: java.awt.event.WindowEvent?) {
+                        DesktopAppearance.refreshSystemTheme()
+                    }
 
-                override fun windowLostFocus(e: java.awt.event.WindowEvent?) = Unit
-            })
+                    override fun windowLostFocus(e: java.awt.event.WindowEvent?) = Unit
+                })
+            }.onFailure { AppLogger.warning("Desktop", "focus listener not installed: ${it.message}") }
         }
         MinisTheme(darkTheme = darkTheme, fontScale = fontScale) {
             // Settings > About's "Check for updates automatically" switch and

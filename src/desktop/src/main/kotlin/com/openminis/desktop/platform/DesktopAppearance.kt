@@ -56,7 +56,9 @@ object DesktopAppearance {
     private var languageApplied = false
 
     /** `reg.exe` is a process launch: never do it on the frame the UI needs. */
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + com.openminis.desktop.system.CrashHandler.handler("appearance"),
+    )
 
     /** The preference keys that change what the window looks like. */
     private val watched = setOf(KEY_THEME_MODE, KEY_FONT_APP_BASE, KEY_LANGUAGE)
@@ -86,7 +88,15 @@ object DesktopAppearance {
             darkTheme.value = when (mode) {
                 1 -> false
                 2 -> true
-                else -> WindowsTheme.appsUseDark()
+                // System: the query is `reg.exe`, i.e. a child process that can
+                // take 1.5 s (and 5 s on a machine where even that is blocked).
+                // v0.8.2 ran it inline, inside `main()` → the window appeared
+                // seconds late or not at all. Keep the last known value now and
+                // let the answer arrive later; nothing else waits for it.
+                else -> {
+                    refreshSystemTheme(force = true)
+                    darkTheme.value
+                }
             }
             fontScale.value = fontScaleForLevel(store.getInt(KEY_FONT_APP_BASE, 0))
 
@@ -103,12 +113,14 @@ object DesktopAppearance {
 
     /**
      * Re-reads Windows' light/dark preference when the theme follows the system.
-     * Called when the window regains focus and on a ~30 s timer (`Main.kt`);
+     * Called when the window regains focus, on a ~30 s timer (`Main.kt`) and once
+     * from [install] — always on [Dispatchers.IO]: the query spawns `reg.exe`.
      * [WindowsTheme] coalesces the queries, so calling it often is cheap.
      */
-    fun refreshSystemTheme() {
+    fun refreshSystemTheme(force: Boolean = false) {
         if (themeMode.value != 0) return
         scope.launch {
+            if (force) WindowsTheme.invalidateCache()
             val dark = WindowsTheme.appsUseDark()
             if (dark != darkTheme.value) darkTheme.value = dark
         }
@@ -156,6 +168,15 @@ internal object WindowsTheme {
         lastQueryAt = now
         cachedDark = query()
         return cachedDark
+    }
+
+    /**
+     * Drops the coalescing window so the next [appsUseDark] really queries the
+     * registry. Used once by [DesktopAppearance.install]: the first read after a
+     * launch must not be answered from a cache left by a previous window state.
+     */
+    fun invalidateCache() {
+        lastQueryAt = 0L
     }
 
     private fun query(): Boolean = runCatching {

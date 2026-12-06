@@ -92,10 +92,14 @@ fun DesktopSettingsScreen() {
     val registration by ToastHelper.lastRegistration.collectAsState()
 
     val scope = rememberCoroutineScope()
-    var snapshot by remember { mutableStateOf(DiagnosticSnapshot()) }
+    // Opens with whatever the startup prefetch already knows: the autostart
+    // switch used to start at "已关闭" and flip a second later, because the
+    // `reg query` behind it was issued here (Dispatchers.IO) from scratch.
+    var snapshot by remember { mutableStateOf(DiagnosticSnapshot(autostart = AutoStart.cached() ?: AutoStart.Status())) }
     var busy by remember { mutableStateOf(false) }
 
     fun refresh() {
+        AutoStart.prefetch()
         scope.launch {
             val next = withContext(Dispatchers.IO) {
                 DiagnosticSnapshot(

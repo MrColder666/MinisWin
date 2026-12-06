@@ -651,6 +651,13 @@ object UpdateChecker {
             Thread(Runnable {
                 runCatching { Thread.sleep(EXIT_DELAY_MS) }
                 AppLogger.info(TAG, "installApk: closing Minis so the installer can replace its files")
+                // v0.8.3: the update path used to `exitProcess(0)` with no
+                // cleanup at all — the dock's PowerShell children and the
+                // bundled Chromium were still running while the MSI replaced
+                // the files they had loaded, and the tray icon was left behind
+                // on machines where the shell outlived the process.
+                runCatching { com.openminis.desktop.system.Shutdown.run(reason = "update-install") }
+                    .onFailure { AppLogger.warning(TAG, "shutdown before update failed: ${it.message}") }
                 exitProcess(0)
             }, "minis-update-exit").apply {
                 isDaemon = false

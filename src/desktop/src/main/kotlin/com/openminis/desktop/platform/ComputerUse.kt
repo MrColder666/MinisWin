@@ -1,5 +1,6 @@
 package com.openminis.desktop.platform
 
+import com.openminis.app.logging.AppLogger
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.StandardCopyOption
@@ -22,18 +23,32 @@ object ComputerUse {
     private val versionFile: Path = binDir.resolve(".computer-use-version")
     private const val VERSION = "1"
 
-    fun install(appVersion: String = "1") {
-        runCatching {
-            Files.createDirectories(binDir)
-            Files.createDirectories(skillDir)
-            val stamp = versionFile.takeIf { Files.exists(it) }?.let { Files.readString(it).trim() }
-            if (stamp == appVersion) return
-            copyResource("/computer/minis-computer.ps1", binDir.resolve("minis-computer.ps1"))
-            copyResource("/computer/computer-use-SKILL.md", skillDir.resolve("SKILL.md"))
-            writeCmdWrapper()
-            Files.writeString(versionFile, appVersion)
-        }
-    }
+    /**
+     * Copies the helper + skill out of the jar. **Non-fatal by contract**
+     * (v0.8.3): it runs during `main()`, and a read-only `%LOCALAPPDATA%` or a
+     * missing resource may cost the computer-use helper — it must never cost
+     * the launch. Every failure is logged with the exact path it failed on.
+     *
+     * @return true when the files are in place (or already were).
+     */
+    fun install(appVersion: String = "1"): Boolean = runCatching {
+        Files.createDirectories(binDir)
+        Files.createDirectories(skillDir)
+        val stamp = versionFile.takeIf { Files.exists(it) }?.let { Files.readString(it).trim() }
+        if (stamp == appVersion) return@runCatching true
+        copyResource("/computer/minis-computer.ps1", binDir.resolve("minis-computer.ps1"))
+        copyResource("/computer/computer-use-SKILL.md", skillDir.resolve("SKILL.md"))
+        writeCmdWrapper()
+        Files.writeString(versionFile, appVersion)
+        AppLogger.info("ComputerUse", "helper installed into $binDir (version $appVersion)")
+        true
+    }.onFailure {
+        AppLogger.error(
+            "ComputerUse",
+            "install into $binDir failed: ${it::class.simpleName}: ${it.message} — " +
+                "computer_use will answer with 'helper not installed'",
+        )
+    }.getOrDefault(false)
 
     /** Prepended to PATH for every shell command, so `minis-computer` resolves. */
     fun pathEntry(): String = binDir.toAbsolutePath().toString()
