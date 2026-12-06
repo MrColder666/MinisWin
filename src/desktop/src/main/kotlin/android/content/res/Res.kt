@@ -40,20 +40,34 @@ open class Resources(private val context: Context? = null) {
 
     open fun getIntArray(resId: Int): IntArray = IntArray(0)
 
-    /** The generated table carries strings only; colours fall back to opaque black. */
-    open fun getColor(resId: Int): Int = 0xFF000000.toInt()
+    /**
+     * Colours come from `DesktopResourceValues` (audit C P2-20).
+     *
+     * The generated table carries strings only, and this used to return opaque
+     * black for every id — invisible on a dark surface, i.e. the same user-visible
+     * bug as returning nothing. Mapped ids get their real value; an unmapped one
+     * gets a mid-grey placeholder and one log line.
+     */
+    open fun getColor(resId: Int): Int = com.openminis.desktop.platform.DesktopResourceValues.color(resId)
 
     open fun getColor(resId: Int, theme: Theme?): Int = getColor(resId)
 
     open fun getColorStateList(resId: Int): android.content.res.ColorStateList = ColorStateList(getColor(resId))
 
-    open fun getDimension(resId: Int): Float = 0f
+    /** See `DesktopResourceValues.dimension`: no `R.dimen` id is compiled here. */
+    open fun getDimension(resId: Int): Float = com.openminis.desktop.platform.DesktopResourceValues.dimension(resId)
 
     open fun getDimensionPixelSize(resId: Int): Int = getDimension(resId).toInt()
 
     open fun getDimensionPixelOffset(resId: Int): Int = getDimension(resId).toInt()
 
-    open fun getDrawable(resId: Int): android.graphics.drawable.Drawable? = null
+    /**
+     * A real drawable for the ids that have one, a visible placeholder otherwise
+     * (audit C P2-20). `null` was the reason the appearance preview tiles were
+     * empty: the caller falls back to a 1×1 transparent bitmap.
+     */
+    open fun getDrawable(resId: Int): android.graphics.drawable.Drawable? =
+        com.openminis.desktop.platform.DesktopResourceValues.drawable(resId)
 
     open fun getBoolean(resId: Int): Boolean = false
 

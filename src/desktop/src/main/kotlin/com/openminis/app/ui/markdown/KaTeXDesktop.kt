@@ -12,6 +12,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,6 +28,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import com.openminis.app.logging.AppLogger
+import com.openminis.desktop.web.CefRuntime
 import com.openminis.desktop.web.KatexRenderService
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -61,14 +63,27 @@ fun KaTeXRenderView(
     var image by remember(latex, displayMode, isDark) { mutableStateOf<ImageBitmap?>(null) }
     var cssSize by remember(latex, displayMode, isDark) { mutableStateOf(IntSize.Zero) }
 
-    LaunchedEffect(latex, displayMode, isDark) {
+    // The engine's phase is part of the render request (audit B item 14).
+    //
+    // Chromium starts lazily and asynchronously: a message that is on screen
+    // while it boots renders `null`, and the old effect was keyed only on
+    // (latex, displayMode, isDark) — so it never ran again, and every formula
+    // written during the first seconds of a session stayed a monospace LaTeX chip
+    // until the message was re-composed for some other reason. Keying on the
+    // phase re-renders exactly once when the engine becomes Ready (and, after a
+    // renderer restart, once more when it comes back).
+    val phase = CefRuntime.phase.collectAsState().value
+    val engineReady = phase is CefRuntime.Phase.Ready
+    LaunchedEffect(latex, displayMode, isDark, engineReady) {
         val rendered = withContext(Dispatchers.IO) {
             runCatching { KatexRenderService.render(latex, displayMode, isDark) }
                 .onFailure { AppLogger.warning(TAG, "render threw: ${it.message}") }
                 .getOrNull()
         }
         // Null means "no Chromium / KaTeX refused it": stay on the text
-        // fallback instead of showing an empty box.
+        // fallback instead of showing an empty box. When the reason was "Chromium
+        // is not up yet", `engineReady` flips to true later and this effect runs
+        // again with the same formula.
         if (rendered == null) return@LaunchedEffect
         val bitmap = withContext(Dispatchers.IO) { rendered.decode() } ?: return@LaunchedEffect
         image = bitmap

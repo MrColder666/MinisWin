@@ -325,28 +325,13 @@ private fun BrowserTabStrip(pool: BrowserTabPool, tabs: List<BrowserTabPool.Tab>
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
         tabs.forEach { tab ->
-            val selected = tab.id == selectedId
-            Row(
-                modifier = Modifier
-                    .background(
-                        if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
-                        MaterialTheme.shapes.small,
-                    )
-                    .clickable { pool.selectTab(tab.id) }
-                    .padding(start = 8.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    text = BrowserTabPool.middleTruncated(
-                        tab.manager.pageTitle.value.ifBlank { tab.manager.currentURL.value.ifBlank { "新标签页" } },
-                    ),
-                    style = MaterialTheme.typography.labelSmall,
-                    maxLines = 1,
-                )
-                IconButton(onClick = { pool.closeTab(tab.id) }, modifier = Modifier.size(22.dp)) {
-                    Icon(Icons.Outlined.Close, contentDescription = "关闭标签页", modifier = Modifier.size(12.dp))
-                }
-            }
+            // One composable per tab, and it *collects* the title (audit B item 8).
+            // The strip used to read `tab.manager.pageTitle.value` inline: reading a
+            // StateFlow's value inside composition does not subscribe to it, so a
+            // page that renamed itself after the load event (SPA route change, PDF,
+            // video, a redirect) left its tab showing "新标签页" or the old title
+            // until something else forced a recomposition.
+            BrowserTabChip(pool = pool, tab = tab, selected = tab.id == selectedId)
         }
         // A real new tab: `ensureTabForUI()` only *selects* the first existing
         // tab, so "+" did nothing visible (v0.8.5).
@@ -357,6 +342,40 @@ private fun BrowserTabStrip(pool: BrowserTabPool, tabs: List<BrowserTabPool.Tab>
             modifier = Modifier.size(26.dp),
         ) {
             Icon(Icons.Outlined.Add, contentDescription = "新标签页", modifier = Modifier.size(16.dp))
+        }
+    }
+}
+
+/**
+ * One tab in the strip: collect its title/URL so a rename shows up live.
+ * Placeholders (`emptyFlow`) are not needed here — a tab always has a manager.
+ */
+@Composable
+private fun BrowserTabChip(
+    pool: BrowserTabPool,
+    tab: BrowserTabPool.Tab,
+    selected: Boolean,
+) {
+    val pageTitle by tab.manager.pageTitle.collectAsState()
+    val currentUrl by tab.manager.currentURL.collectAsState()
+    val label = pageTitle.ifBlank { currentUrl.ifBlank { "新标签页" } }
+    Row(
+        modifier = Modifier
+            .background(
+                if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface,
+                MaterialTheme.shapes.small,
+            )
+            .clickable { pool.selectTab(tab.id) }
+            .padding(start = 8.dp, end = 2.dp, top = 2.dp, bottom = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text(
+            text = BrowserTabPool.middleTruncated(label),
+            style = MaterialTheme.typography.labelSmall,
+            maxLines = 1,
+        )
+        IconButton(onClick = { pool.closeTab(tab.id) }, modifier = Modifier.size(22.dp)) {
+            Icon(Icons.Outlined.Close, contentDescription = "关闭标签页", modifier = Modifier.size(12.dp))
         }
     }
 }

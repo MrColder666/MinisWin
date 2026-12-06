@@ -6,6 +6,7 @@ import com.openminis.app.browser.BrowserTabPool
 import com.openminis.app.sandbox.TerminalSession
 import com.openminis.app.ui.preview.WebViewHolder
 import com.openminis.app.ui.sandbox.FileItem
+import com.openminis.app.logging.AppLogger
 import com.openminis.desktop.platform.AppPaths
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -43,6 +44,16 @@ data class DockState(
     val widthFraction: Float = DockController.DEFAULT_WIDTH_FRACTION,
     /** Narrow strip: icons only, the panel body is not composed. */
     val collapsed: Boolean = false,
+    /**
+     * Tabs something asked for while the user was busy elsewhere (audit B).
+     *
+     * A browser/preview/file request used to switch the dock outright, which
+     * yanked the user off the console they were typing in. Now the request only
+     * claims the panel when it is closed, collapsed, or already on that tab;
+     * otherwise the tab is marked here and the strip icon shows a badge until the
+     * user goes there.
+     */
+    val pendingTabs: Set<DockTab> = emptySet(),
 )
 
 /** A terminal request: which shell session the 终端 tab should show. */
@@ -100,8 +111,13 @@ object DockController {
     const val MAX_WIDTH_FRACTION = 0.68f
     const val DEFAULT_WIDTH_FRACTION = 0.42f
 
-    /** Icons-only strip width. */
-    const val COLLAPSED_WIDTH_DP = 46
+    /**
+     * Icons-only strip width (audit B item 12: was 46 dp, i.e. narrower than the
+     * 48 dp `IconButton` it contains, so every icon was clipped and no label or
+     * tooltip had room). 56 dp fits the button with 4 dp breathing space and
+     * still leaves the chat the window minus the strip.
+     */
+    const val COLLAPSED_WIDTH_DP = 56
 
     private val _state = MutableStateFlow(load())
     val state: StateFlow<DockState> = _state.asStateFlow()
@@ -183,7 +199,7 @@ object DockController {
             runCatching { previous.stop() }
         }
         _terminal.value = TerminalTarget(session, initCommand, sessionId, ++seq)
-        show(DockTab.TERMINAL)
+        request(DockTab.TERMINAL)
     }
 
     /** 浏览器: show a tab pool (the same browsers `browser_use` drives). */
@@ -208,13 +224,13 @@ object DockController {
             onClose = onClose,
             seq = ++seq,
         )
-        show(DockTab.BROWSER)
+        request(DockTab.BROWSER)
     }
 
     /** 浏览器 in preview mode: an in-chat HTML page, same dock, same Chromium. */
     fun openPreview(holder: WebViewHolder, title: String = "", onClose: (() -> Unit)? = null) {
         _preview.value = PreviewTarget(holder, title, onClose, ++seq)
-        show(DockTab.BROWSER)
+        request(DockTab.BROWSER)
     }
 
     /** 文件: browse [directory] (default `%LOCALAPPDATA%\\Minis`) and/or preview [file]. */    fun openFiles(
@@ -224,10 +240,13 @@ object DockController {
         onOpenFile: ((FileItem) -> Unit)? = null,
     ) {
         _files.value = FilesTarget(directory, file, sessionId, onOpenFile, ++seq)
-        show(DockTab.FILES)
+        request(DockTab.FILES)
     }
 
-    /** Show [tab], expanding a collapsed strip. */
+    /**
+     * Show [tab], expanding a collapsed strip. An explicit action (the strip, a
+     * notice's button) always switches, and clears the tab's badge.
+     */
     fun open(tab: DockTab) = show(tab)
 
     /** The 浏览器 tab opened the request's URL: a revisit must not reload it. */
@@ -253,13 +272,57 @@ object DockController {
         if (current.initCommand != null) _terminal.value = current.copy(initCommand = null)
     }
 
+    /**
+     * A request from outside the dock (`openTerminal` / `openBrowser` /
+     * `openPreview` / `openFiles`), as opposed to the user clicking the strip.
+     *
+     * It claims the panel only when the user is not working in it — closed,
+     * collapsed, or already on that tab (audit B). Anything else is recorded as a
+     * badge on the strip icon; the current tab is left alone. That is the whole
+     * fix for "an incoming preview request yanks you out of the console".
+     */
+    private fun request(tab: DockTab) {
+        val state = _state.value
+        val claims = !state.visible || state.collapsed || state.tab == tab
+        if (!claims) {
+            if (tab !in state.pendingTabs) {
+                _state.value = state.copy(pendingTabs = state.pendingTabs + tab)
+                save()
+            }
+            AppLogger.info(
+                "DockController",
+                "request for ${tab.label} parked behind ${state.tab.label} (badge shown)",
+            )
+            return
+        }
+        show(tab)
+    }
+
+    /**
+     * The panel switches to [tab]. Called by [request] when it claims the panel
+     * and by [open]/[toggle] for an explicit user action, which always wins.
+     */
     private fun show(tab: DockTab) {
+        val previous = _state.value.tab
         // v0.8.5: a preview request takes the whole 浏览器 tab. Switching to
         // 终端/文件 and back used to show that page *forever* (the request was
         // never cleared), so the browser tab could never be used again. Leaving
         // BROWSER drops it; the page itself belongs to its owner and stays alive.
         if (tab != DockTab.BROWSER) _preview.value = null
-        _state.value = _state.value.copy(visible = true, tab = tab, collapsed = false)
+        _state.value = _state.value.copy(
+            visible = true,
+            tab = tab,
+            collapsed = false,
+            // Going there consumes the badge.
+            pendingTabs = _state.value.pendingTabs - tab,
+        )
+        // Leaving the browser tab unmounts the embedded Chromium (audit B,
+        // JCEF focus): its AWT component keeps the keyboard focus otherwise, so
+        // the chat composer needed a second click before it would accept a
+        // keystroke.
+        if (previous == DockTab.BROWSER && tab != DockTab.BROWSER) {
+            com.openminis.desktop.system.WindowController.returnFocusToCompose("left 浏览器 tab")
+        }
         save()
     }
 
@@ -281,8 +344,12 @@ object DockController {
      */
     fun close() {
         _preview.value = null
+        val wasBrowser = _state.value.tab == DockTab.BROWSER
         _state.value = _state.value.copy(visible = false)
         save()
+        // Closing the dock removes the embedded browser from the hierarchy; hand
+        // the keyboard back to the shell (audit B, JCEF focus).
+        if (wasBrowser) com.openminis.desktop.system.WindowController.returnFocusToCompose("dock closed")
     }
 
     /** Close the dock and release the page/panel the upstream caller handed over. */

@@ -74,18 +74,11 @@ import java.nio.file.Files
 @Composable
 fun DockFilesTab() {
     val target by DockController.filesTarget.collectAsState()
-    val roots = remember {
-        listOf(
-            "workspace" to AppPaths.workspace,
-            "attachments" to AppPaths.attachments,
-            "shared" to AppPaths.shared,
-            "offloads" to AppPaths.offloads,
-            "browser" to AppPaths.browser,
-            "skills" to AppPaths.skills,
-            "memory" to AppPaths.memory,
-            "downloads" to AppPaths.downloads,
-        ).map { it.first to it.second.toFile() }
-    }
+    // Session-scoped roots when the request names a conversation (audit B item
+    // 11: the id used to be carried and then ignored, so "browse this chat's
+    // files" opened the app-wide folders). See filesRoots().
+    val roots = remember(target?.sessionId) { filesRoots(target?.sessionId) }
+    val scopedSession = target?.sessionId?.trim()?.takeIf { it.isNotEmpty() }
     var current by remember { mutableStateOf(FilesTabState.current) }
     var preview by remember { mutableStateOf(FilesTabState.preview) }
     var showHidden by remember { mutableStateOf(FilesTabState.showHidden) }
@@ -99,6 +92,13 @@ fun DockFilesTab() {
     LaunchedEffect(target?.seq) {
         val request = target ?: return@LaunchedEffect
         request.directory?.takeIf { it.isDirectory }?.let { current = it }
+        // A session-scoped request with no directory of its own starts in that
+        // session's workspace, not wherever the user was last time.
+        val scoped = request.sessionId?.trim()
+        if (!scoped.isNullOrEmpty() && request.directory == null) {
+            val dir = java.io.File(sessionDir(scoped), "workspace")
+            current = dir
+        }
         request.file?.let { file ->
             file.file.parentFile?.let { current = it }
             preview = file
@@ -136,7 +136,7 @@ fun DockFilesTab() {
                 Icon(Icons.Outlined.ArrowUpward, contentDescription = "上一级", modifier = Modifier.size(16.dp))
             }
             Text(
-                text = current.absolutePath,
+                text = if (scopedSession != null) "本会话 · ${current.absolutePath}" else current.absolutePath,
                 style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
@@ -173,11 +173,18 @@ fun DockFilesTab() {
             ) {
                 value = DirectoryListing.Loading
                 value = withContext(Dispatchers.IO) {
-                    runCatching { listDirectory(current, showHidden) }
-                        .fold(
-                            onSuccess = { DirectoryListing.Loaded(it) },
-                            onFailure = { DirectoryListing.Failed(it.message ?: "无法读取这个文件夹") },
-                        )
+                    // Existence is checked *before* the listing: `listFiles()` on a
+                    // directory that no longer exists returns null, which the old
+                    // code turned into "空文件夹".
+                    if (!current.isDirectory) {
+                        DirectoryListing.Missing(current.absolutePath)
+                    } else {
+                        runCatching { listDirectory(current, showHidden) }
+                            .fold(
+                                onSuccess = { DirectoryListing.Loaded(it) },
+                                onFailure = { DirectoryListing.Failed(it.message ?: "无法读取这个文件夹") },
+                            )
+                    }
                 }
             }
             when (val result = listing) {
@@ -204,13 +211,47 @@ fun DockFilesTab() {
                     Spacer(Modifier.height(8.dp))
                     TextButton(onClick = { retry++ }) { Text("重试") }
                 }
+                is DirectoryListing.Missing -> Column(
+                    modifier = Modifier.fillMaxSize().padding(16.dp),
+                    verticalArrangement = Arrangement.Center,
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text("文件夹已不存在", style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        result.path,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 3,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        TextButton(onClick = { retry++ }) { Text("重新加载") }
+                        TextButton(
+                            onClick = {
+                                // Back to the first root that does exist, so the tab
+                                // is never stuck on a path that is gone.
+                                val fallback = roots.firstOrNull { it.second.isDirectory }
+                                current = fallback?.second ?: AppPaths.root.toFile()
+                                preview = null
+                            },
+                        ) { Text("回到根目录") }
+                    }
+                }
                 is DirectoryListing.Loaded -> if (result.entries.isEmpty()) {
-                    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(
+                        modifier = Modifier.fillMaxSize(),
+                        verticalArrangement = Arrangement.Center,
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
                         Text(
                             "空文件夹",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
+                        Spacer(Modifier.height(8.dp))
+                        TextButton(onClick = { retry++ }) { Text("重新加载") }
                     }
                 } else {
                     LazyColumn(Modifier.fillMaxWidth().weight(1f)) {
@@ -264,9 +305,81 @@ fun DockFilesTab() {
     }
 }
 
+/**
+ * A preview whose file is gone (audit B P2-20): say what happened, offer
+ * 重新加载 (the file may come back — an export in progress, a re-attached drive)
+ * and 关闭.
+ */
+@Composable
+private fun DeletedFile(
+    item: FileItem,
+    onReload: () -> Unit,
+    onClose: () -> Unit,
+    modifier: Modifier,
+) {
+    Column(modifier) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = item.name,
+                style = MaterialTheme.typography.labelMedium,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            TextButton(onClick = onClose) {
+                Icon(Icons.Outlined.Close, contentDescription = "关闭预览", modifier = Modifier.size(14.dp))
+            }
+        }
+        HorizontalDivider()
+        Column(
+            modifier = Modifier.fillMaxSize().padding(16.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("文件已不存在", style = MaterialTheme.typography.titleSmall)
+            Spacer(Modifier.height(4.dp))
+            Text(
+                "它可能已被删除、移动，或者在预览打开之后被别处覆盖了路径。",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                item.file.absolutePath,
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 3,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = onReload) { Text("重新加载") }
+                TextButton(onClick = onClose) { Text("关闭") }
+            }
+        }
+    }
+}
+
 @Composable
 private fun FilePreviewPane(item: FileItem, onClose: () -> Unit, modifier: Modifier) {
     val appContext = LocalContext.current.applicationContext
+    // A preview of a file that has been deleted (or moved, or written by another
+    // program while we were not looking) must say so (audit B P2-20). The old
+    // pane either threw out of the image/text reader or mounted Chromium on a
+    // `file://` URL that no longer resolves, i.e. a CEF error page — neither
+    // tells the user anything, and neither offers a way out. `exists` is checked
+    // off the UI thread and re-checked by 重新加载.
+    var reload by remember(item.file.absolutePath) { mutableStateOf(0) }
+    val exists by produceState(item.file.exists(), item.file.absolutePath, reload) {
+        value = withContext(Dispatchers.IO) { item.file.exists() }
+    }
+    if (!exists) {
+        DeletedFile(item = item, onReload = { reload++ }, onClose = onClose, modifier = modifier)
+        return
+    }
     Column(modifier) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 2.dp),
@@ -291,12 +404,27 @@ private fun FilePreviewPane(item: FileItem, onClose: () -> Unit, modifier: Modif
             when {
                 item.isImageFile -> ImagePreview(item)
                 item.isHtmlFile -> {
-                    // HTML is a page: show it in the embedded Chromium, same as
-                    // the browser tab (one page at a time, owned by this pane).
-                    val url = remember(item.file.absolutePath) { item.file.toURI().toString() }
-                    val holder = remember(url) { WebViewHolder(appContext, url) }
-                    DisposableEffect(holder) { onDispose { runCatching { holder.destroy() } } }
-                    WebPreviewDockContent(holder = holder, fallbackTitle = item.name, onClose = onClose)
+                    // HTML is a page: show it in the embedded Chromium, same as the
+                    // browser tab. The holder is owned by FilesPreviewHolders, **not**
+                    // by this composable (audit B item 10): a `remember` here meant
+                    // every tab switch destroyed the browser and reloaded the page
+                    // on the way back. Unmount detaches (the page survives); only a
+                    // different file, or closing the preview, destroys it.
+                    val holder = remember(item.file.absolutePath) { FilesPreviewHolders.acquire(item.file) }
+                    DisposableEffect(item.file.absolutePath) {
+                        onDispose {
+                            // Leaving the tab (or the dock) — unparent, keep the page.
+                            FilesPreviewHolders.detach(item.file)
+                        }
+                    }
+                    WebPreviewDockContent(
+                        holder = holder,
+                        fallbackTitle = item.name,
+                        onClose = {
+                            FilesPreviewHolders.release(item.file)
+                            onClose()
+                        },
+                    )
                 }
                 item.isTextFile -> TextPreview(item)
                 else -> Column(
@@ -335,10 +463,22 @@ private object FilesTabState {
 /** Rows listed per folder: bounded *before* any child is stat-ed. */
 private const val MAX_ENTRIES = 2_000
 
-/** What the 文件 tab's list job produced, so loading and failure are visible. */
+/**
+ * What the 文件 tab's list job produced (audit B P2-20).
+ *
+ * Four outcomes, because the user needs to tell them apart:
+ *  - [Loading] — the read is in flight (a big folder takes a moment);
+ *  - [Loaded] with no entries — "空文件夹", a real and unremarkable answer;
+ *  - [Missing] — the directory itself is gone (deleted, unmounted, a session that
+ *    was removed while its preview was open). "空文件夹" was a lie here: the
+ *    folder does not exist at all;
+ *  - [Failed] — it exists but could not be read (permissions, a locked network
+ *    share), with the system's own message and a retry.
+ */
 private sealed interface DirectoryListing {
     data object Loading : DirectoryListing
     data class Loaded(val entries: List<FileItem>) : DirectoryListing
+    data class Missing(val path: String) : DirectoryListing
     data class Failed(val message: String) : DirectoryListing
 }
 

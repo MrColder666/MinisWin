@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronLeft
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -20,7 +22,9 @@ import androidx.compose.material.icons.outlined.Language
 import androidx.compose.material.icons.outlined.Terminal
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -121,7 +125,13 @@ private fun DockResizeHandle(containerWidth: Dp) {
             .fillMaxHeight()
             .width(HANDLE_WIDTH_DP)
             .background(MaterialTheme.colorScheme.surfaceVariant)
-            .pointerInput(Unit) {
+            // Keyed on what the gesture reads (audit B): `pointerInput(Unit)` froze
+            // the *first* containerWidth and density into the drag block, so after
+            // a window resize (or a DPI change) every drag moved the handle by the
+            // old scale and the dock jumped. Re-keying restarts the gesture when
+            // either value changes — which is exactly when its arithmetic became
+            // stale.
+            .pointerInput(containerWidth, density) {
                 detectDragGestures(
                     onDragEnd = { DockController.persistWidth() },
                     onDragCancel = { DockController.persistWidth() },
@@ -172,29 +182,106 @@ private fun DockHeader() {
     }
 }
 
-/** Collapsed state: one icon per tab, plus expand. */
+/**
+ * Collapsed state: one icon per tab, plus expand.
+ *
+ * Audit B: the strip is 56 dp wide ([DockController.COLLAPSED_WIDTH_DP]) because
+ * it was 46 dp while `IconButton` reserves 48 dp — the icons were clipped on both
+ * sides, there was no room for a label, and nothing said what an icon did. The
+ * strip is clipped to its own bounds so a wide child cannot bleed into the chat,
+ * and every button carries a tooltip with its name.
+ *
+ * A tab that something requested while the user was elsewhere shows a badge
+ * (audit B, item 13) instead of stealing the panel.
+ */
 @Composable
 private fun DockStrip() {
     val state by DockController.state.collectAsState()
     Column(
-        modifier = Modifier.fillMaxHeight().fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxHeight()
+            .fillMaxWidth()
+            .clipToBounds(),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        IconButton(onClick = { DockController.toggleCollapsed() }) {
-            Icon(Icons.Outlined.ChevronLeft, contentDescription = "展开面板")
-        }
+        StripButton(
+            icon = Icons.Outlined.ChevronLeft,
+            label = "展开面板",
+            pending = false,
+            onClick = { DockController.toggleCollapsed() },
+        )
         DockController.visibleTabs.forEach { tab ->
-            IconButton(onClick = { DockController.open(tab) }) {
+            StripButton(
+                icon = dockIcon(tab),
+                label = tab.label,
+                active = state.tab == tab && state.visible,
+                pending = tab in state.pendingTabs,
+                onClick = { DockController.open(tab) },
+            )
+        }
+        StripButton(
+            icon = Icons.Outlined.Close,
+            label = "关闭面板",
+            pending = false,
+            onClick = { DockController.close() },
+        )
+    }
+}
+
+/**
+ * One strip icon: tooltip with its name, an optional "something is waiting here"
+ * badge, and a 40 dp touch target inside the 56 dp strip.
+ */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@Composable
+private fun StripButton(
+    icon: ImageVector,
+    label: String,
+    pending: Boolean,
+    active: Boolean = false,
+    onClick: () -> Unit,
+) {
+    Box {
+        androidx.compose.foundation.TooltipArea(
+            tooltip = {
+                Surface(
+                    color = MaterialTheme.colorScheme.inverseSurface,
+                    shape = MaterialTheme.shapes.small,
+                    tonalElevation = 2.dp,
+                ) {
+                    Text(
+                        text = if (pending) "$label · 有新的请求" else label,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.inverseOnSurface,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+            },
+            delayMillis = 500,
+        ) {
+            IconButton(onClick = onClick) {
                 Icon(
-                    dockIcon(tab),
-                    contentDescription = tab.label,
-                    tint = if (state.tab == tab) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    icon,
+                    contentDescription = label,
+                    tint = when {
+                        active -> MaterialTheme.colorScheme.primary
+                        pending -> MaterialTheme.colorScheme.tertiary
+                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                    },
                 )
             }
         }
-        IconButton(onClick = { DockController.close() }) {
-            Icon(Icons.Outlined.Close, contentDescription = "关闭面板")
+        if (pending) {
+            // The badge itself: a dot at the icon's top-right corner.
+            Box(
+                Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(top = 8.dp, end = 8.dp)
+                    .size(8.dp)
+                    .clip(androidx.compose.foundation.shape.CircleShape)
+                    .background(MaterialTheme.colorScheme.error),
+            )
         }
     }
 }

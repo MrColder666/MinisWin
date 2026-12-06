@@ -100,7 +100,8 @@ object WindowGeometryStore {
     private fun displayScale(): Float = runCatching {
         val gc = GraphicsEnvironment.getLocalGraphicsEnvironment()
             .defaultScreenDevice.defaultConfiguration
-        val scale = gc.defaultTransform.scaleX
+        // AffineTransform.getScaleX() is a double; keep the whole helper in Float.
+        val scale = gc.defaultTransform.scaleX.toFloat()
         if (scale.isFinite() && scale > 0.1f) scale else 1f
     }.getOrDefault(1f)
 

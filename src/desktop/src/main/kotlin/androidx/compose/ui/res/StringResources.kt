@@ -35,8 +35,18 @@ fun stringArrayResource(id: Int): Array<String> = emptyArray()
 @Composable
 fun dimensionResource(id: Int): Dp = 16.dp
 
+/**
+ * `painterResource` (audit C P2-20).
+ *
+ * It used to return a **transparent** `ColorPainter` for every id, so an icon drawn
+ * with it occupied its slot and showed nothing — indistinguishable from a layout
+ * bug. `DesktopResourceValues` now answers with a real painter for the mapped ids
+ * (the launcher artwork, the Material twin of each tool drawable) and a visible
+ * grey placeholder for anything unmapped.
+ */
 @Composable
-fun painterResource(id: Int): Painter = androidx.compose.ui.graphics.painter.ColorPainter(androidx.compose.ui.graphics.Color.Transparent)
+fun painterResource(id: Int): Painter =
+    com.openminis.desktop.platform.DesktopResourceValues.painter(id)
 
 @Composable
 fun getString(id: Int): String = stringResource(id)

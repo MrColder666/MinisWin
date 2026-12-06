@@ -241,13 +241,27 @@ class WebViewHolder(val context: Context, url: String?) {
     }
 }
 
-/** Owner-scoped holder, matching upstream's `rememberWebViewHolder(url)`. */
+/**
+ * Owner-scoped holder, matching upstream's `rememberWebViewHolder(url)`.
+ *
+ * Audit B item 10: the `DisposableEffect` was empty, so a holder — and with it a
+ * whole `CefBrowser`, its renderer process and its page — was created every time
+ * a chat previewed something and **never** closed, not even when the chat screen
+ * left the composition. One page per previewed file, for the life of the process.
+ * Now leaving the chat (or previewing a different URL, which re-keys the
+ * `remember`) destroys the browser; the dock's own preview surface calls
+ * [WebViewHolder.detach] while it is showing the page, and the holder's `isDead`
+ * flag is what tells the dock to say "此页面已关闭" instead of mounting a corpse.
+ */
 @Composable
 fun rememberWebViewHolder(url: String): WebViewHolder {
     val appContext = LocalContext.current.applicationContext
     val holder = remember(url) { WebViewHolder(appContext, url) }
     DisposableEffect(holder) {
-        onDispose { }
+        onDispose {
+            runCatching { holder.destroy() }
+                .onFailure { AppLogger.warning("WebPreviewDesktop", "holder destroy failed: ${it.message}") }
+        }
     }
     return holder
 }
@@ -323,10 +337,18 @@ private fun PreviewScaffold(
         HorizontalDivider()
         Box(Modifier.fillMaxSize()) {
             if (mounted) {
-                DisposableEffect(host) {
-                    onDispose { holder.detach() }
-                }
-                CefSwingHost(component = host, modifier = Modifier.fillMaxSize(), onRelease = { holder.detach() })
+                // ONE release path (audit B, JCEF focus). There used to be two —
+                // this `DisposableEffect` and `CefSwingHost`'s own `onRelease` —
+                // so every unmount detached twice: the second call passed a null
+                // component to `releaseComponent`, and on a re-mount the browser
+                // could be left parented in a container nobody was drawing.
+                // `onRelease` is the contract (it runs when the composition drops
+                // the component); the extra effect is gone.
+                CefSwingHost(
+                    component = host,
+                    modifier = Modifier.fillMaxSize(),
+                    onRelease = { holder.detach() },
+                )
             } else {
                 PreviewFallback(
                     url = holder.currentUrl,

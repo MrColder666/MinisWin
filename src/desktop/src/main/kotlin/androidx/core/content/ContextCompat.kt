@@ -39,9 +39,10 @@ object ContextCompat {
     fun getColor(context: Context, id: Int): Int =
         runCatching { context.getColor(id) }.getOrDefault(0xFF000000.toInt())
 
-    /** No drawable resources exist as objects on the desktop; every caller null-checks. */
+    /** Same table as `Resources.getDrawable` (audit C P2-20): a real drawable or a visible placeholder. */
     @JvmStatic
-    fun getDrawable(context: Context, id: Int): Any? = null
+    fun getDrawable(context: Context, id: Int): Any? =
+        com.openminis.desktop.platform.DesktopResourceValues.drawable(id)
 
     @JvmStatic
     fun startForegroundService(context: Context, intent: Intent) {

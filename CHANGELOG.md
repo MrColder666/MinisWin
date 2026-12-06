@@ -1,5 +1,113 @@
 # Changelog
 
+## [v0.8.7] — 2026-12-10
+
+P2 收尾批次：修完审计 A 的窗口/通知项、审计 B 的 dock 项、审计 C 的 shim 项。全部是
+「能看见但不致命」的缺陷 —— 每条都写清楚以前会怎样、现在会怎样。
+
+### 桌面窗口
+- **1366×768 @150% 的笔记本上设置窗口的按钮跑出屏幕（A P2-12）**：主窗口 1180×820 dp、
+  桌面设置 580×780 dp 都是**写死的常量**，而 150% 缩放下可用桌面只有 910×512 dp —— 设置
+  窗口底部那一排按钮（确定 / 测试通知）根本点不到。现在两个窗口都用
+  `GraphicsEnvironment.getMaximumWindowBounds()`（已经是「逻辑像素」，和 dp 同一坐标系）
+  换算出的屏幕尺寸裁剪，最小 720×480 dp，屏幕更小则以屏幕为准。主窗口的尺寸/位置/最大化
+  状态写进 `%LOCALAPPDATA%\Minis\config\desktop.json`（`{"window":{x,y,w,h,maximized}}`），
+  启动时恢复；**保存的坐标如果已经不在任何显示器上（拔掉第二块屏、改了分辨率）就当没有**，
+  只用尺寸，位置交给系统，不会把窗口开到看不见的地方。
+  **怎么看出来**：150% 缩放下打开「桌面设置」，底部的按钮都在屏幕内；拖动/最大化/还原后
+  重启，窗口回到原处。
+- **从托盘恢复后是一片灰白，要拖一下窗口才画出内容（A P2-13）**：`isVisible = true` 只是让
+  窗口管理器把**上一次的表面**显示出来，下面的 Compose 场景没有重新栅格化。现在显示之后
+  强制重绘：1 px 尺寸抖动（最大化时只做 invalidate，避免被还原）+ 递归 repaint 子组件。
+  DPI 变化（窗口跨到另一块缩放不同的屏）同样会留下旧像素，所以给 frame 装了
+  去抖 250 ms 的 resize 监听，稳定后重绘一次。
+  **怎么看出来**：点 ✕ 收进托盘再从托盘图标唤回，窗口内容立刻可见。
+- **切换语言会把正在生成的回复掐断（A P2-20）**：`Main.kt` 用
+  `key(languageTag, languageRevision)` 包住整个 `DesktopShell`，语言一变就**销毁 NavHost**，
+  连同 `viewModelScope` 里正在流式写入的协程 —— 回复半句截断、已生成的部分丢失。现在不再
+  remount：`stringResource` 自己订阅 `Strings.revision`，画面里的标签照常切换，导航图和
+  ViewModel（以及它正在写的回答）都留着。
+  **怎么看出来**：回答生成到一半时去设置里换语言，回答继续写完。
+
+### 通知
+- **启动瞬间的 toast 点击可能被丢掉（A P2-14）**：`SystemIntegration` 先读 `windowReady`、
+  再入队，两步之间窗格可能刚好就绪，于是 token 落在已经被清空的队列里 —— 点击丢了，应用停在
+  首页。现在「判断 + 入队」在同一把锁里完成，flush 循环到队列为空为止。
+- **通知源装一半就永远装不上（A P2-15）**：`Notifier.install()` 先置 `installed = true`
+  再订阅，中途失败就再也进不去（下次调用直接 return），缺的那几个源整个进程都缺。现在全部
+  订阅成功才置位，失败会记日志 + 进崩溃日志，并**自动重试一次**（已订阅的源不会重复订阅）。
+- **第一条 toast 把唯一的投递线程堵 25 秒（A P2-16）**：AUMID 快捷方式注册要跑一次
+  PowerShell（最长 25 s），而它发生在投递线程里 —— 队列只有 8 格，于是第一条之后的全部被
+  丢掉。现在注册在**启动时后台线程**跑（失联的临时失败会再试两次），投递路径只负责 post；
+  注册还没完成时通知走托盘气泡，不会假装发过。设置里的「测试通知」会最多等 3 秒让注册落地。
+- **每发一条通知都重新解压一次 `toast.ps1`（A P2-17）**：`isAvailable()` 每次投递都调
+  `toastScript()`，于是每条通知都要读资源、读磁盘、逐字节比较（开着杀毒软件就是每条一次扫描，
+  而且在投递线程上）。现在解压结果进程内缓存，只 stat 一下文件是否还在。
+
+### Dock / 界面
+- **页面改名后标签页标题不变（B）**：标签条里读的是 `pageTitle.value` —— 在 composition 里
+  读 StateFlow 的 `.value` **不会订阅**，所以页面加载完再改标题（SPA 路由、PDF、视频、跳转）
+  标签一直是旧标题。现在每个标签一个 composable，`collectAsState()` 订阅。
+- **改完窗口大小再拖分隔条会跳（B）**：`pointerInput(Unit)` 把第一次的窗口宽度和 density
+  冻在拖拽闭包里。现在按 `containerWidth, density` 重新 key。
+- **切一次标签就重建一次 HTML 预览（B）**：文件标签的 preview holder 建在 `remember` 里，
+  `onDispose` 调 `destroy()` —— 去看一眼终端再回来，Chromium 浏览器被销毁又重建、页面重新
+  加载。现在 holder 由 `FilesPreviewHolders` 这个 owner 持有，卸载只 `detach()`（组件摘下、
+  页面留着），换文件或点关闭才 `destroy()`。反过来，聊天里的 holder 以前**永远不销毁**
+  （`DisposableEffect` 是空的），每个预览过的文件都留一个浏览器进程；现在离开会话就释放。
+- **「浏览本会话文件」打开的是全局目录（B）**：`FilesTarget.sessionId` 被带着走却没人用。
+  现在有 session id 时根目录变成 `files/minis-sessions/<id>/{workspace,attachments,offloads,browser}`
+  （和上游 `SessionStorage` 的布局一致），再加一个 app 级的 `shared`；路径行标出「本会话」。
+- **折叠后的图标条 46 dp 装不下 48 dp 的按钮（B）**：图标被两边切掉、没地方放文字说明。
+  现在 56 dp、`clipToBounds`、每个按钮都有 tooltip（含「有新的请求」提示）。
+- **任何预览/浏览器请求都会把你从正在用的标签上拽走（B）**：现在只有 dock 关闭、折叠、或
+  请求的目标就是当前标签时才切换；否则在图标条上打一个红点徽标，当前标签不动。
+- **Chromium 起来之后公式不会重试（B）**：`KaTeXRenderView` 的渲染 effect 只按
+  (latex, displayMode, isDark) 触发，启动那几秒写下的公式会一直停留在等宽 LaTeX 片段。
+  现在把 `CefRuntime.phase` 也作为 key，引擎就绪后自动重渲染一次（仍是就绪前可读的 LaTeX，
+  不是空框）。
+- **用完内嵌页面后输入框要再点一次才有焦点（B）**：JCEF 是真正的 AWT 组件，焦点留在它身上；
+  关掉 dock、或从浏览器标签切走时组件被移除，焦点却挂在空容器上。现在这两处都会把焦点交回
+  Compose 根（`WindowController.returnFocusToCompose`）。另外预览表面以前有**两条**释放路径
+  （`DisposableEffect` + `CefSwingHost(onRelease)`），一次卸载 detach 两次、第二次传的是 null；
+  现在只留 `onRelease` 一条。
+- **文件标签分不清「空 / 不存在 / 读不出」（B P2-20）**：现在四种状态分开显示 —— 加载中、
+  空文件夹、**文件夹已不存在**（带「重新加载 / 回到根目录」）、读取失败（系统原话 + 重试）。
+  预览一个已被删除的文件会说「文件已不存在」并给「重新加载 / 关闭」，而不是抛异常或显示
+  CEF 错误页。
+
+### Shim 诚实度（审计 C）
+- **`NotificationManagerCompat` 说「通知已启用」却只写日志（C P2-17）**：`notify()` 现在真的
+  转发给 `DesktopNotificationCenter.post(...)`（`Notifier` 订阅它，于是照常走 toast →
+  托盘气泡 → 应用内横幅），`cancel()` 会把它撤掉，`areNotificationsEnabled()` 之所以是
+  `true` 是因为**真的会投递**。
+- **权限探测两个方向都在撒谎（C P2-18）**：`checkSelfPermission` 永远 GRANTED、
+  `hasSystemFeature` 永远 false、`Settings.canScheduleExactAlarms` 永远 true。现在
+  `PlatformCapabilities` 一张表说清楚：桌面**真的有**的能力（通知、真实文件系统）→ GRANTED；
+  桌面**没有实现**的（麦克风、相机、通讯录、日历、定位、媒体库、电话/短信/蓝牙/传感器）
+  → DENIED 并**写明原因**，调用方走它自己的「本平台不支持/未授权」分支。因此麦克风按钮
+  依旧是隐藏的 —— 但理由是「桌面版没有语音识别实现」，而不是「这台电脑没有麦克风」；未分类
+  的权限按 GRANTED 处理并记一条日志。`canScheduleExactAlarms` 现在回答 `false`（关掉应用
+  后无法按精确时间唤醒），调用方走「无精确闹钟」分支。运行时的权限申请遇到「整组权限在本平台
+  都不存在」会**立刻**回答 DENIED 并记日志，而不是把后台工具调用挂 120 秒在没人能回答的
+  对话框上。
+  **怎么看出来**：日志里 `checkSelfPermission(android.permission.RECORD_AUDIO) -> DENIED:
+  桌面版没有语音识别实现…`，设置里没有麦克风按钮但原因可查。
+- **`Looper.isCurrentThread` 认错了 UI 线程，`post{}` 吞异常（C P2-19）**：主 looper 的线程
+  是「第一个碰它的线程」—— 通常是后台的第一次工具调用，于是「我在 UI 线程吗」两个方向都答错。
+  现在启动时在 AWT 事件分发线程上显式注册（未注册时回退到
+  `SwingUtilities.isEventDispatchThread()`）。`post{}` / `handleMessage` / looper 队列里的异常
+  不再被 `runCatching` 吞掉：记日志、写进崩溃日志（`logs\crash-*.log`）。
+- **资源值全返回「没有」，图标和外观预览是空白（C P2-20）**：`getColor` 返回黑色、
+  `getDimension` 返回 0、`getDrawable` 返回 null、`painterResource` 返回**透明**画刷。
+  现在 `DesktopResourceValues` 把这份编译集合实际用到的 id（`R.drawable.*` 22 个、
+  `R.mipmap.*` 3 个；集合里没有 `R.color.*` / `R.dimen.*`）映射成真实值：启动图 mipmap →
+  包里的 `/icons/minis.png`，工具/通知 drawable → 对应的 Material 图标（和
+  `ChatToolFormatting.toolIconFor` 同一套词汇），其余一律返回**看得见的灰色占位块**并记一条
+  日志，而不是什么都不画。`Drawable.toBitmap` 也修好了 —— 它以前无论 drawable 里有什么都
+  返回一张**空白**位图，这才是外观页三个图标格子空着的直接原因。
+  **怎么看出来**：设置 → 外观 → 应用图标 三个格子显示图标，不再是空白方块。
+
 ## [v0.8.6] — 2026-12-09
 
 剩余 P1 批次。五条缺陷，每条都能用一个**具体用户**说清楚「以前会怎样、现在会怎样」。

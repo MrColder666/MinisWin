@@ -34,11 +34,40 @@ open class Drawable {
 
     open fun setBounds(bounds: Rect) = setBounds(bounds.left, bounds.top, bounds.right, bounds.bottom)
 
-    /** `Drawable.toBitmap(width, height)` (androidx.core): rasterise at the requested size. */
+    /**
+     * The pixels behind this drawable, when it has any (a [BitmapDrawable] taken
+     * from the resource table does; a shape/colour drawable does not).
+     */
+    open fun toImage(): java.awt.image.BufferedImage? = null
+
+    /**
+     * `Drawable.toBitmap(width, height)` (androidx.core): rasterise at the
+     * requested size.
+     *
+     * audit C P2-20: this used to allocate a *blank* image of the requested size
+     * regardless of what the drawable held, so even a real icon turned into a
+     * transparent bitmap — which is exactly how Settings → Appearance showed
+     * three empty app-icon tiles. A drawable that carries pixels is now scaled
+     * into the requested box; one that does not still yields a correctly sized
+     * (blank) bitmap, so callers that only need the dimensions keep working.
+     */
     fun toBitmap(width: Int = getIntrinsicWidth(), height: Int = getIntrinsicHeight()): Bitmap {
         val w = width.coerceAtLeast(1)
         val h = height.coerceAtLeast(1)
+        val source = toImage()
         val image = java.awt.image.BufferedImage(w, h, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        if (source != null && source.width > 0 && source.height > 0) {
+            val g = image.createGraphics()
+            try {
+                g.setRenderingHint(
+                    java.awt.RenderingHints.KEY_INTERPOLATION,
+                    java.awt.RenderingHints.VALUE_INTERPOLATION_BILINEAR,
+                )
+                g.drawImage(source, 0, 0, w, h, null)
+            } finally {
+                g.dispose()
+            }
+        }
         return Bitmap.wrap(image)
     }
     open fun getBounds(): Rect = bounds
@@ -132,12 +161,25 @@ open class ColorDrawable(color: Int = 0) : Drawable() {
     open fun getColor(): Int = colorValue
 }
 
-/** `BitmapDrawable`. */
+/**
+ * `BitmapDrawable`.
+ *
+ * audit C P2-20: this is also the object the desktop resource table hands out for
+ * a drawable id (see `DesktopResourceValues`). [toImage] exposes its pixels, which
+ * is what makes `getDrawable(...).toBitmap(…)` — the path Settings → Appearance
+ * uses for its app-icon tiles — produce the artwork instead of an empty square.
+ */
 open class BitmapDrawable(private var bitmap: Bitmap? = null) : Drawable() {
     open fun getBitmap(): Bitmap? = bitmap
     open fun setBitmap(bitmap: Bitmap?) { this.bitmap = bitmap }
     open fun setGravity(gravity: Int) {}
     open fun setTileModeX(mode: Int) {}
+
+    /** The pixels, for `Drawable.toBitmap` (see its contract). */
+    override fun toImage(): java.awt.image.BufferedImage? = bitmap?.image
+
+    override fun getIntrinsicWidth(): Int = bitmap?.width ?: -1
+    override fun getIntrinsicHeight(): Int = bitmap?.height ?: -1
 }
 
 /** `AdaptiveIconDrawable` — foreground/background layers, never drawn. */
