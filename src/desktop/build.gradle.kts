@@ -362,6 +362,9 @@ dependencies {
     implementation("org.jetbrains.compose.material:material-icons-extended:1.7.3")
 
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core:1.10.1")
+    // Compose Desktop's Dispatchers.Main lives in the Swing artifact. Without it
+    // the app dies on start with "Module with the Main dispatcher is missing".
+    implementation("org.jetbrains.kotlinx:kotlinx-coroutines-swing:1.10.1")
     implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.9.0")
     // Android ships org.json in the framework; the JVM does not.
     implementation("org.json:json:20240303")
@@ -408,6 +411,7 @@ compose.desktop {
             // through the `compose.application.resources.dir` system property.
             appResourcesRootDir.set(jcefAppResourcesDir)
             windows {
+                iconFile.set(file("icons/minis.ico"))
                 menuGroup = "Minis"
                 shortcut = true
                 dirChooser = true
