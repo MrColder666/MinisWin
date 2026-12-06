@@ -73,7 +73,9 @@ object DesktopAppearance {
         prefs = store
         apply(store)
         store.registerOnSharedPreferenceChangeListener { _, key ->
-            if (key == null || key in watched) apply(store)
+            // `key` is null when the store was cleared wholesale.
+            val changed = key
+            if (changed == null || watched.contains(changed)) apply(store)
         }
     }
 

@@ -95,6 +95,7 @@ object Strings {
     fun text(id: Int, revision: Int): String = text(id)
 
     /** [text] with `String.format`; a bad format argument falls back to the raw text. */
+    @Suppress("UNUSED_PARAMETER", "unused")
     fun formatted(id: Int, args: Array<out Any?>, revision: Int): String = formatted(id, args)
 
     fun formatted(id: Int, args: Array<out Any?>): String {
@@ -108,6 +109,7 @@ object Strings {
      * for the active language, then falls back to `other`/`many`/the first entry —
      * so a language that only translated `other` still reads correctly.
      */
+    @Suppress("UNUSED_PARAMETER", "unused")
     fun plural(id: Int, count: Int, args: Array<out Any?>, revision: Int): String =
         plural(id, count, args)
 
@@ -145,8 +147,9 @@ object Strings {
 
     private fun matchSystem(): String {
         val tag = runCatching { Locale.getDefault().toLanguageTag() }.getOrDefault("en")
-        val resolved = match(tag)
-        return resolved
+        // A JVM can report an empty tag; `match("")` would land back here.
+        if (tag.isBlank()) return "en"
+        return match(tag)
     }
 
     private fun exact(tag: String): String? =
