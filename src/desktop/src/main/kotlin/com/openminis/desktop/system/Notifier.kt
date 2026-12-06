@@ -45,8 +45,10 @@ import java.util.concurrent.atomic.AtomicLong
  *
  * ### Why these sources and not "one hook in NotificationManager"
  * Upstream posts its background notifications through
- * `androidx.core.app.NotificationManagerCompat`, whose desktop shim only logs —
- * so subscribing to *that* would observe nothing. The sources above are the
+ * `androidx.core.app.NotificationManagerCompat`, whose desktop shim used to only
+ * log (since v0.8.7 it forwards to [DesktopNotificationCenter] — see item 17 of
+ * the P2 batch) — so subscribing to *that* through the framework would still miss
+ * the state the click needs. The sources above are the
  * state the notifiers are derived from, which cannot miss an event and carries
  * the session id the click needs. `android.app.NotificationManager` (the shim in
  * `android/app/Notifications.kt`) is hooked as well, for anything that posts

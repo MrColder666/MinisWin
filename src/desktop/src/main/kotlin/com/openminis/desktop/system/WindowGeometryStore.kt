@@ -187,20 +187,22 @@ object WindowGeometryStore {
      */
     fun save(size: DpSize, position: WindowPosition?, maximized: Boolean) {
         runCatching {
-            val window = JSONObject()
-                .put("w", size.width.value.toDouble())
-                .put("h", size.height.value.toDouble())
-                .put("maximized", maximized)
-            // A maximised window's position/size is Windows' business: keep the
-            // last *floating* rectangle so 还原 lands where the user had it.
-            if (!maximized && position != null) {
-                window.put("x", position.x.value.toDouble())
-                window.put("y", position.y.value.toDouble())
-            } else {
-                val stored = readWindowObject()
-                stored?.let {
-                    if (it.has("x")) window.put("x", it.optDouble("x"))
-                    if (it.has("y")) window.put("y", it.optDouble("y"))
+            val window = JSONObject().put("maximized", maximized)
+            // A maximised window's rectangle is Windows' business — Compose reports
+            // the maximised bounds as `size`, which must not become the size the app
+            // restores to. Keep the last *floating* rectangle instead, so 还原 (and
+            // the next un-maximised launch) lands where the user had it.
+            val stored = if (maximized) readWindowObject() else null
+            if (!maximized) {
+                window.put("w", size.width.value.toDouble())
+                window.put("h", size.height.value.toDouble())
+                if (position != null) {
+                    window.put("x", position.x.value.toDouble())
+                    window.put("y", position.y.value.toDouble())
+                }
+            } else if (stored != null) {
+                for (key in listOf("w", "h", "x", "y")) {
+                    if (stored.has(key)) window.put(key, stored.optDouble(key))
                 }
             }
             val payload = window.toString()
