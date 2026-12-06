@@ -52,6 +52,12 @@ object ToastHelper {
 
     private const val QUEUE_DEPTH = 8
 
+    /**
+     * The wrapper's file name inside [AppIdentity.supportDir]. Passed to
+     * `wscript.exe` as a bare name (never a full path) — see [hostCommand].
+     */
+    private const val LAUNCHER_NAME = "toast-hidden.vbs"
+
     /** Which of the four documented paths actually ran. */
     enum class Outcome {
         /** The toast was accepted by Windows. */
@@ -204,14 +210,14 @@ object ToastHelper {
     }
 
     private fun runRegister(exe: File, aumid: String): Result {
-        val ps = toastScript() ?: return Result(Outcome.NOT_AVAILABLE, "toast.ps1 缺失")
-        val command = buildList {
-            addAll(hostCommand(ps))
-            add("-Mode"); add("register")
-            add("-Aumid"); add(aumid)
-            add("-ExePath"); add(exe.absolutePath)
-            AppIdentity.startMenuShortcut()?.let { add("-ShortcutPath"); add(it.absolutePath) }
+        val parameters = buildList {
+            add("Mode" to "register")
+            add("Aumid" to aumid)
+            add("ExePath" to exe.absolutePath)
+            AppIdentity.startMenuShortcut()?.let { add("ShortcutPath" to it.absolutePath) }
         }
+        val command = hostCommand(parameters)
+        if (command.isEmpty()) return Result(Outcome.NOT_AVAILABLE, "没有可用的 PowerShell")
         val result = PowerShell.run(command, REGISTER_TIMEOUT_MS)
         return interpret(result, register = true)
     }
@@ -246,15 +252,18 @@ object ToastHelper {
             _lastResult.value = result
             return result
         }
-        val ps = toastScript() ?: return Result(Outcome.NOT_AVAILABLE, "toast.ps1 缺失").also { _lastResult.value = it }
+        if (toastScript() == null) {
+            return Result(Outcome.NOT_AVAILABLE, "toast.ps1 缺失").also { _lastResult.value = it }
+        }
 
         val payloadFile = writePayload(toast)
             ?: return Result(Outcome.FAILED, "无法写入 payload 文件").also { _lastResult.value = it }
         return try {
-            val command = buildList {
-                addAll(hostCommand(ps))
-                add("-Mode"); add("post")
-                add("-Payload"); add(payloadFile.absolutePath)
+            val command = hostCommand(
+                listOf("Mode" to "post", "Payload" to payloadFile.absolutePath),
+            )
+            if (command.isEmpty()) {
+                return Result(Outcome.NOT_AVAILABLE, "没有可用的 PowerShell").also { _lastResult.value = it }
             }
             val result = interpret(PowerShell.run(command, POST_TIMEOUT_MS), register = false)
             _lastResult.value = result
@@ -283,38 +292,54 @@ object ToastHelper {
             AppIdentity.supportDir(),
             "toast-" + System.nanoTime().toString(36) + "-" + Thread.currentThread().id + ".json",
         )
-        file.writeText(json.toString(), Charsets.UTF_8)
+        // A UTF-8 BOM makes PowerShell 5.1's `Get-Content -Encoding UTF8` decode
+        // this as UTF-8 even on a machine whose console code page is GBK; without
+        // it a Chinese toast body came back as garbage (audit A P1-6).
+        file.writeBytes(byteArrayOf(0xEF.toByte(), 0xBB.toByte(), 0xBF.toByte()) + json.toString().toByteArray(Charsets.UTF_8))
         file
     }.onFailure {
         AppLogger.warning(TAG, "payload write failed: ${it.message}")
     }.getOrNull()
 
     /**
-     * `powershell.exe … -File script.ps1 …`, or the VBS wrapper when it is
-     * available and enabled: the wrapper runs the same command with window style
-     * 0 from a GUI-subsystem host, which is the only way to be sure no console
-     * window appears at all.
+     * The argument vector for one helper run — **ASCII only, by construction**.
+     *
+     * v0.8.6 (audit A P1-6). The old form was
+     * `powershell.exe … -File <script> -Mode post -Payload <path>`, and every one
+     * of those values is a path under `%LOCALAPPDATA%`. On `C:\Users\张伟\…`
+     * the JDK handed PowerShell an ANSI command line, PowerShell 5.1 decoded it
+     * with CP936-as-mojibake, so the script was "not found" and toasts never
+     * appeared even though nothing failed visibly.
+     *
+     * Now the script path *and* every parameter travel inside
+     * `-EncodedCommand` (base64 of UTF-16LE — pure ASCII on the command line,
+     * decoded by PowerShell itself), so the ANSI round-trip cannot touch them.
+     *
+     * The VBS wrapper is the one place a path still appears in an argument
+     * vector; it is passed as the bare file name [LAUNCHER_NAME] and resolved
+     * against the child's working directory, which [PowerShell.run] sets to the
+     * support dir. `CreateProcess`'s current-directory parameter is wide, so a
+     * Chinese home directory survives there.
      */
-    private fun hostCommand(script: File): List<String> {
+    private fun hostCommand(parameters: List<Pair<String, String>>): List<String> {
         val host = PowerShell.host()
+        val script = toastScript()
+        if (host == null || script == null) return emptyList()
         val vbs = launcherScript()
         val useWrapper = DesktopSettings.current().toastViaWscript && PowerShell.wscript != null && vbs != null
+        val encoded = PowerShell.encodedCommand(PowerShell.bootstrapScript(script, parameters))
         return if (useWrapper) {
-            listOf(PowerShell.wscript!!.absolutePath, "//B", "//Nologo", vbs!!.absolutePath, script.absolutePath)
-        } else if (host == null) {
-            // No PowerShell at all: an empty command makes [PowerShell.run]
-            // return a `Result.error` instead of throwing here.
-            emptyList()
+            listOf(PowerShell.wscript!!.absolutePath, "//B", "//Nologo", LAUNCHER_NAME, encoded)
         } else {
-            buildList {
-                add(host.absolutePath)
-                add("-NoLogo")
-                add("-NoProfile")
-                add("-NonInteractive")
-                add("-ExecutionPolicy"); add("Bypass")
-                add("-WindowStyle"); add("Hidden")
-                add("-File"); add(script.absolutePath)
-            }
+            listOf(
+                host.absolutePath,
+                "-NoLogo",
+                "-NoProfile",
+                "-NonInteractive",
+                "-ExecutionPolicy", "Bypass",
+                "-WindowStyle", "Hidden",
+                "-EncodedCommand", encoded,
+            )
         }
     }
 
@@ -339,15 +364,10 @@ object ToastHelper {
 
     /** `-Mode status` (one JSON line) for the settings screen. Never throws. */
     fun status(): String = runCatching {
-        val ps = toastScript() ?: return@runCatching "helper missing"
-        val result = PowerShell.run(
-            buildList {
-                addAll(hostCommand(ps))
-                add("-Mode"); add("status")
-                add("-Aumid"); add(AppIdentity.aumid())
-            },
-            STATUS_TIMEOUT_MS,
-        )
+        if (toastScript() == null) return@runCatching "helper missing"
+        val command = hostCommand(listOf("Mode" to "status", "Aumid" to AppIdentity.aumid()))
+        if (command.isEmpty()) return@runCatching "no PowerShell"
+        val result = PowerShell.run(command, STATUS_TIMEOUT_MS)
         when {
             result.error != null -> "PowerShell: ${result.error}"
             result.timedOut -> "status timed out"

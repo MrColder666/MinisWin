@@ -67,7 +67,7 @@ object AutoStart {
             )
         }
         val value = "\"${exe.absolutePath}\""
-        val result = reg(listOf("add", RUN_KEY, "/v", VALUE_NAME, "/t", "REG_SZ", "/d", value, "/f"))
+        val result = writeRunValue(value)
         if (!result.ok) {
             return Status(
                 currentExe = exe.absolutePath,
@@ -168,6 +168,43 @@ object AutoStart {
             return trimmed.substring(index + "REG_SZ".length).trim().ifEmpty { null }
         }
         return null
+    }
+
+    /**
+     * Write the Run value through a **`.reg` import**, not `reg add /d <path>`
+     * (v0.8.6, audit A P1-6).
+     *
+     * `reg add … /d "C:\\Users\\张伟\\…\\Minis.exe"` puts the path on a command
+     * line, which Windows hands to the child in the ANSI code page: for a Chinese
+     * profile the value lands as `C:\\Users\\????\\…` and autostart silently points
+     * nowhere. A `.reg` file is UTF-16LE (with the standard header + BOM), so the
+     * path survives byte-exactly; only the ASCII file name is on the command line,
+     * resolved against the support directory that [PowerShell.run] sets as the
+     * child's working directory (a wide `lpCurrentDirectory`).
+     */
+    private fun writeRunValue(value: String): PowerShell.Result {
+        val file = java.io.File(AppIdentity.supportDir(), "autostart-$VALUE_NAME.reg")
+        return try {
+            val escaped = value.replace("\\", "\\\\").replace("\"", "\\\"")
+            val text = buildString {
+                append("Windows Registry Editor Version 5.00\r\n\r\n")
+                append("[HKEY_CURRENT_USER\\Software\\Microsoft\\Windows\\CurrentVersion\\Run]\r\n")
+                append("\"$VALUE_NAME\"=\"$escaped\"\r\n")
+            }
+            // UTF-16LE + BOM: the encoding regedit itself exports.
+            file.writeBytes(
+                byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + text.toByteArray(Charsets.UTF_16LE),
+            )
+            val result = reg(listOf("import", file.name))
+            if (result.ok) {
+                AppLogger.info(TAG, "autostart value written from ${file.name}")
+            } else {
+                AppLogger.warning(TAG, "reg import failed (${result.exitCode}): ${result.output.take(200)}")
+            }
+            result
+        } finally {
+            runCatching { file.delete() }
+        }
     }
 
     private fun reg(args: List<String>): PowerShell.Result {

@@ -43,8 +43,15 @@ open class Context {
      * is process-wide, keyed by name — the same contract Android gives.
      */
     open fun getSharedPreferences(name: String, mode: Int): SharedPreferences = synchronized(sharedPrefs) {
-        sharedPrefs.getOrPut(name) { FileSharedPreferences(root().resolve("prefs/$name.json").toFile()) }
+        sharedPrefs.getOrPut(name) { FileSharedPreferences(sharedPreferencesFile(name)) }
     }
+
+    /**
+     * The JSON file behind [getSharedPreferences]. Used by the crypto shim to narrow
+     * the file ACL and to name the path in the "secrets are/aren't encrypted" log
+     * (v0.8.6, audit C P1-4); nothing else may write it directly.
+     */
+    open fun sharedPreferencesFile(name: String): File = root().resolve("prefs/$name.json").toFile()
 
     open fun deleteSharedPreferences(name: String): Boolean =
         synchronized(sharedPrefs) { sharedPrefs.remove(name) != null }

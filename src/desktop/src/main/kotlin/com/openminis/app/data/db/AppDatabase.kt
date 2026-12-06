@@ -16,6 +16,28 @@ import java.io.File
  * class name, entities, version and DAO accessors so the upstream repositories
  * compile unchanged. Storage is a plain SQLite file next to the app data, and
  * the driver is the bundled one — no Android SQLite involved.
+ *
+ * ### Schema upgrades (v0.8.6, audit A P1-10)
+ *
+ * `version = 14` used to be a version number with **no** `Migration` and **no**
+ * fallback, so the first schema change after 0.8.5 would have made every existing
+ * install fail at the first query with
+ * `IllegalStateException: A migration from 14 to 15 was required but not found`
+ * — a dialog instead of a hang since the crash handler landed, but still an app
+ * that cannot open its own chat history.
+ *
+ * Now, and documented once for both databases in [DatabaseSafety]:
+ *  - the file is copied to `minis.db.bak-<yyyyMMdd-HHmmss>` (newest 2 kept,
+ *    WAL sidecars included) **before** Room opens it, on every launch where it
+ *    already exists;
+ *  - `.fallbackToDestructiveMigration(dropAllTables = true)` rebuilds the tables
+ *    on a version mismatch instead of throwing;
+ *  - a destroyed-and-rebuilt upgrade logs a WARNING naming the backup path, so
+ *    the old data can be restored by hand;
+ *  - a real `Migration(from, to)` belongs on the builder below as soon as a bump
+ *    is made *in this tree* — it is preferred over the fallback whenever the
+ *    column change is known, and the fallback stays only for versions released
+ *    before that migration existed.
  */
 @Database(
     entities = [
@@ -53,9 +75,13 @@ abstract class AppDatabase : RoomDatabase() {
 
         private fun build(context: Context): AppDatabase {
             val file = File(context.filesDir, "minis.db").also { it.parentFile?.mkdirs() }
+            // Order matters: the copy must exist before Room can decide to drop tables.
+            val backup = DatabaseSafety.backupBeforeOpen(file, "AppDatabase")
             return Room.databaseBuilder<AppDatabase>(name = file.absolutePath)
                 .setDriver(BundledSQLiteDriver())
                 .setQueryCoroutineContext(Dispatchers.IO)
+                .addCallback(DatabaseSafety.callback("AppDatabase", { file }, backup))
+                .fallbackToDestructiveMigration(true)
                 .build()
         }
     }

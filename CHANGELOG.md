@@ -1,5 +1,67 @@
 # Changelog
 
+## [v0.8.6] — 2026-12-09
+
+剩余 P1 批次。五条缺陷，每条都能用一个**具体用户**说清楚「以前会怎样、现在会怎样」。
+
+### 修复
+- **非 ASCII 用户名下通知/开机自启/终端全部失效（P1-6 / P2-19）**：`ToastHelper` 把
+  脚本路径、payload 路径、快捷方式路径、exe 路径都放在 `powershell.exe` 的
+  **命令行参数**里。JDK 17 在 Windows 上给子进程的命令行是 ANSI 的，PowerShell 5.1 用
+  ANSI 代码页解码，于是 `C:\Users\张伟\…` 变成 `C:\Users\???\…`：脚本「找不到」、
+  快捷方式指向乱码路径、toast 永远不出现（而且没有任何报错）。`PowerShell.kt` 又把 5.1
+  按 OEM 代码页写的输出按 UTF-8 解，诊断信息本身就是乱码。
+  现在**命令行上一个非 ASCII 字符都没有**：所有参数走 `-EncodedCommand`（UTF-16LE 的
+  base64，纯 ASCII），脚本侧按 UTF-8 读 JSON payload（写入时带 BOM，5.1 不会猜错编码），
+  wscript 包装脚本只收一个 base64 参数（脚本名用相对名 + 宽字符工作目录）。
+  终端同理：`powershell.exe -Command -` 换成一串 `-EncodedCommand` 引导脚本，先设
+  `[Console]::InputEncoding`/`OutputEncoding` = UTF-8，再逐行读 stdin，所以
+  `C:\Users\张伟` 下打中文命令、`ls 中文 目录` 都不再是乱码。
+  **怎么看出来**：建一个名为 `张伟` 的 Windows 用户 → 通知能弹出、快捷方式指向正确路径、
+  dock 终端里输入中文路径能执行。
+- **关窗可能把应用藏进「无处可寻」（P1-9）**：托盘图标是异步装的，Explorer 重启后 AWT
+  的通知区图标会消失，而 `trayIcon != null` 依然表示「已安装」—— 这时隐藏窗口，用户就再也
+  找不回来。而且 0.8.5 用**应用内横幅**告诉用户「还在托盘里」，横幅画在刚刚被隐藏的窗口里，
+  谁也看不到。现在隐藏前先用 `SystemTray.getTrayIcons()` 核实图标真的在；不在就重新添加；
+  加不回来就**不隐藏**，改为正常最小化，并在日志和横幅里说明原因。提示改走系统通道
+  （WinRT toast → 托盘气泡）。
+  **怎么看出来**：任务管理器里重启 Explorer → 点 ✕ → 图标回到通知区，提示以系统通知出现。
+- **数据库 schema 一改，老用户就打不开（P1-10）**：`AppDatabase`（14）和
+  `ProviderDatabase`（4）有版本号但**没有 Migration、也没有 fallback**，任何一次 schema
+  变更都会让已有用户在第一句查询就 `IllegalStateException: A migration from N to M was
+  required but not found`（有崩溃处理器之后是弹窗，不是卡死，但一样不能用）。现在打开前
+  先备份成 `<db>.bak-<时间戳>`（保留最近 2 份，含 `-wal`/`-shm`），两个 builder 都加了
+  `fallbackToDestructiveMigration(dropAllTables = true)`，重建时打一条 WARNING 并写出备份
+  的完整路径；能写真正 Migration 的地方优先写 Migration（本树内的版本变更），原因与边界
+  写在文件头和 `DatabaseSafety` 里。
+  **怎么看出来**：升级后 `%LOCALAPPDATA%\Minis\files\` 里出现 `minis.db.bak-…`，日志里有
+  一行 WARNING 指向它，而不是弹「数据库打不开」。
+- **API Key / OAuth token 明文躺在磁盘上（P1-4）**：`EncryptedSharedPreferences` 原来
+  直接返回普通 `SharedPreferences`，所以 provider API key、OAuth refresh token、环境变量
+  值都是 `%LOCALAPPDATA%\Minis\prefs\*.json` 里的明文。现在值用 **Windows DPAPI**
+  （`CryptProtectData`，JNA + jna-platform 的 win32 绑定）加密，存成 `dpapi1:` + base64；
+  只有当前 Windows 用户能解密，拷到别的机器/别的账户都读不出来。旧明文条目在**读取时**
+  透明通过、并在 `create` 时一次性迁移成密文（不会丢 key）；文件 ACL 顺带收紧到当前用户。
+  DPAPI 不可用时**明说**：日志一行「本平台不加密本地密钥」+ 桌面设置诊断行 + 保留 ACL，
+  绝不假装已加密。
+  **怎么看出来**：桌面设置 → 诊断 → 「本地密钥（prefs）」显示「已加密（Windows DPAPI，
+  仅当前用户可解密）」，`prefs/*.json` 里看到的是 `dpapi1:…`。
+- **带空格/中文的路径一分享就炸（P1-9）**：`FileProvider.getUriForFile` 拼的是
+  `"file://" + authority + 路径`，既没转义又把 authority 粘在盘符前面
+  （`file://com.openminis.app.fileproviderC:/Users/John Smith/中文 文件.png`）：
+  `java.net.URI` 解析失败、`Uri.parse` 把盘符当成 `scheme=C`、
+  `ContentResolver.openInputStream` 抛 `IllegalArgumentException`，而
+  `DocumentsContract.getDocumentId` 返回 `""` 时 `File("")` 是**当前工作目录**——「删除」
+  可能删到应用自己的目录里。现在 `getUriForFile` 用 `Uri.fromFile`，`Uri.parse` 认得
+  `^[A-Za-z]:[\\/]` 并包成 `file:` URI，`ContentResolver` 只接受 `file:`/纯路径（其他
+  scheme 抛 `FileNotFoundException("unsupported scheme: …")`），`getDocumentId` 映射不了
+  就返回 null，`fileOf` 明确抛错而不是猜。
+  **怎么看出来**：把一个 `C:\Users\John Smith\中文 文件.png` 分享/导出/备份，能打开而
+  不是「分享失败」；删除不会动到别处。
+
+### 版本
+- 0.8.6（`BuildConfig.VERSION_CODE = 806`）。
+
 ## [v0.8.5] — 2026-12-08
 
 UI 正确性批次（第 3a 批）。这一版只处理**界面**：看不见、点不动、卡住、显示错的，

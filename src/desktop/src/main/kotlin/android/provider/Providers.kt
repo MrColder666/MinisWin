@@ -176,9 +176,22 @@ object DocumentsContract {
     fun buildDocumentUriUsingTree(treeUri: Uri, documentId: String): Uri =
         Uri.parse("${treeOf(treeUri)}/document/${Uri.encode(documentId)}")
 
+    /**
+     * `buildChildDocumentsUriUsingTree(…)`.
+     *
+     * [parentDocumentId] is nullable because [getDocumentId] is (v0.8.6, audit C
+     * P1-9): a URI that cannot be mapped must not become `…/document//children`,
+     * whose "document id" then reads back as `""` and resolves to the working
+     * directory. Throwing here makes the failure happen at the call site, where
+     * upstream either propagates it (LocalFolderDelivery.delete) or catches it
+     * (deleteChild's runCatching).
+     */
     @JvmStatic
-    fun buildChildDocumentsUriUsingTree(treeUri: Uri, parentDocumentId: String): Uri =
-        Uri.parse("${treeOf(treeUri)}/document/${Uri.encode(parentDocumentId)}/children")
+    fun buildChildDocumentsUriUsingTree(treeUri: Uri, parentDocumentId: String?): Uri {
+        val id = parentDocumentId?.takeIf { it.isNotBlank() }
+            ?: throw IllegalArgumentException("cannot map a document id from $treeUri")
+        return Uri.parse("${treeOf(treeUri)}/document/${Uri.encode(id)}/children")
+    }
 
     /** Upstream dereferences the result directly, so an unmatched URI yields "". */
     @JvmStatic
@@ -188,16 +201,36 @@ object DocumentsContract {
         return if (index >= 0 && parts.size > index + 1) Uri.decode(parts[index + 1]) else ""
     }
 
+    /**
+     * The document id encoded in a `…/document/<id>…` URI, or **null** when the
+     * URI is not a document URI at all (v0.8.6, audit C P1-9).
+     *
+     * It used to return `""`, and `File("")` is the process working directory — so
+     * `deleteDocument(uri)` on an unmappable URI deleted from wherever the app was
+     * running. Null forces every caller to decide; [fileOf] throws instead of
+     * guessing. Nullability is safe for the compiled upstream callers: their only
+     * use is `buildChildDocumentsUriUsingTree(parentDoc, getDocumentId(parentDoc))`,
+     * which accepts a nullable id and rejects a blank one.
+     */
     @JvmStatic
-    fun getDocumentId(uri: Uri): String {
+    fun getDocumentId(uri: Uri): String? {
         val parts = uri.path?.trimStart('/')?.split('/').orEmpty()
         val index = parts.indexOfFirst { it == PATH_DOCUMENT }
-        return if (index >= 0 && parts.size > index + 1) Uri.decode(parts[index + 1]) else ""
+        if (index < 0 || parts.size <= index + 1) return null
+        return Uri.decode(parts[index + 1]).takeIf { it.isNotBlank() }
     }
 
+    /**
+     * Delete the document behind [uri]. False — never a cwd-relative delete — when
+     * the URI cannot be mapped to a concrete path.
+     */
     @JvmStatic
     fun deleteDocument(resolver: android.content.ContentResolver?, uri: Uri): Boolean =
-        runCatching { fileOf(uri).delete() }.getOrDefault(false)
+        runCatching {
+            val file = fileOf(uri)
+            if (!isTargetOf(file)) return@runCatching false
+            file.delete()
+        }.getOrDefault(false)
 
     @JvmStatic
     fun renameDocument(
@@ -206,6 +239,7 @@ object DocumentsContract {
         displayName: String,
     ): Uri? {
         val source = fileOf(uri)
+        if (!isTargetOf(source) || source.parentFile == null) return null
         val target = File(source.parentFile, displayName)
         return if (source.renameTo(target)) Uri.fromFile(target) else null
     }
@@ -218,6 +252,7 @@ object DocumentsContract {
         displayName: String,
     ): Uri? {
         val dir = fileOf(parentUri)
+        if (!isTargetOf(dir)) return null
         dir.mkdirs()
         val created = File(dir, displayName)
         return if (created.createNewFile()) Uri.fromFile(created) else null
@@ -227,18 +262,31 @@ object DocumentsContract {
     fun isDocumentUri(context: Context?, uri: Uri?): Boolean =
         uri?.scheme == "content" && (uri.path?.contains("/document/") == true)
 
-    /** Absolute path encoded in a document/tree URI, or the plain path of a file URI. */
+    /**
+     * Absolute path encoded in a document/tree URI, or the plain path of a file URI.
+     *
+     * Every branch is explicit now (v0.8.6, audit C P1-9): `getDocumentId` returns
+     * null for an unmappable URI and `getTreeDocumentId` returns `""`, so the old
+     * `?:` chain fell through to `File("")` — the working directory. A URI this
+     * port cannot map throws instead, and the verbs above check the result before
+     * doing anything destructive.
+     */
     @JvmStatic
-    fun fileOf(uri: Uri): File =
-        when (uri.scheme) {
-            "file" -> File(java.net.URI(uri.toString()))
-            else -> {
-                val id = getDocumentId(uri) ?: getTreeDocumentId(uri)
-                    ?: uri.path?.trimStart('/')
-                    ?: throw FileNotFoundException("no path in $uri")
-                File(id)
-            }
+    fun fileOf(uri: Uri): File {
+        val scheme = uri.scheme
+        if (scheme == null || scheme.equals("file", ignoreCase = true)) {
+            // Plain path or file: URI — one resolver for both (FileUriPaths).
+            return android.net.FileUriPaths.toFile(uri.toString())
         }
+        val id = getDocumentId(uri)?.takeIf { it.isNotBlank() }
+            ?: getTreeDocumentId(uri).takeIf { it.isNotBlank() }
+            ?: uri.path?.trimStart('/')?.takeIf { it.isNotBlank() }
+            ?: throw FileNotFoundException("no path in $uri")
+        return File(id)
+    }
+
+    /** True when [file] names a specific target — never the empty (cwd) path. */
+    private fun isTargetOf(file: File): Boolean = file.path.isNotBlank()
 
     private fun treeOf(treeUri: Uri): String {
         val raw = treeUri.toString()

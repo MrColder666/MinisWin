@@ -51,12 +51,28 @@ object TrayIcon {
     @Volatile
     private var lastError: String? = null
 
-    val isInstalled: Boolean get() = trayIcon != null
+    /** Remembered so a lost icon can be re-added without the caller's closure. */
+    @Volatile
+    private var exitAction: (() -> Unit)? = null
+
+    /**
+     * True only when AWT still *holds* the icon.
+     *
+     * v0.8.6 (audit A P1-9): this used to be `trayIcon != null`, which stayed true
+     * after Explorer restarted and dropped every notification-area icon. The field
+     * says "we added it once"; Windows can take it away without telling us.
+     */
+    val isInstalled: Boolean get() = trayIcon?.let { isPresent(it) } ?: false
+
+    /** Is [icon] one of the icons the notification area currently reports? */
+    private fun isPresent(icon: java.awt.TrayIcon): Boolean =
+        runCatching { SystemTray.getSystemTray().trayIcons.any { it === icon } }.getOrDefault(false)
 
     val isSupported: Boolean get() = runCatching { SystemTray.isSupported() }.getOrDefault(false)
 
     fun statusText(): String = when {
-        trayIcon != null -> "已驻留托盘（点击图标打开主窗口）"
+        isInstalled -> "已驻留托盘（点击图标打开主窗口）"
+        trayIcon != null -> "图标已丢失（Explorer 可能重启过），下次最小化时会重新添加"
         !isSupported -> "本机没有系统托盘（${lastError ?: "SystemTray.isSupported() = false"}）"
         else -> "未安装：${lastError ?: "尚未初始化"}"
     }
@@ -66,36 +82,93 @@ object TrayIcon {
      * (i.e. once the Compose window is up) — [WindowController.attach] does that.
      */
     fun ensureInstalled(exit: () -> Unit) {
+        exitAction = exit
         if (trayIcon != null) return
         if (!isSupported) {
             lastError = "SystemTray unsupported"
             AppLogger.warning(TAG, "system tray unsupported; close will exit instead of hiding")
             return
         }
-        onEdt {
-            runCatching {
-                val size = runCatching { SystemTray.getSystemTray().trayIconSize }.getOrNull() ?: java.awt.Dimension(16, 16)
-                val image = iconImage(maxOf(size.width, size.height))
-                val icon = java.awt.TrayIcon(image, "Minis", buildMenu(exit))
-                icon.isImageAutoSize = true
-                icon.addMouseListener(object : MouseAdapter() {
-                    override fun mouseClicked(event: MouseEvent) {
-                        if (SwingUtilities.isLeftMouseButton(event)) {
-                            WindowController.show()
-                        }
-                    }
-                })
-                // Double click also raises on Windows (and is the only event
-                // some tray shells deliver).
-                icon.addActionListener { WindowController.show() }
-                SystemTray.getSystemTray().add(icon)
-                trayIcon = icon
-                lastError = null
-                AppLogger.info(TAG, "tray icon installed (${size.width}x${size.height})")
-            }.onFailure {
-                lastError = it.message ?: it::class.java.simpleName
-                AppLogger.warning(TAG, "tray icon not installed: ${it.message}")
+        onEdt { addIcon() }
+    }
+
+    /**
+     * Verify the icon is *really* in the notification area and repair it if not.
+     * **Blocking** (it may have to wait for the EDT) and safe from any thread.
+     *
+     * This is what [WindowController.hideToTray] calls before hiding: an Explorer
+     * restart empties `SystemTray`, and hiding without a way back would leave a
+     * running process the user cannot reach (audit A P1-9).
+     *
+     * @return true when an icon is present afterwards. false means "do not hide".
+     */
+    fun ensurePresent(): Boolean {
+        val current = trayIcon
+        if (current != null && isPresent(current)) return true
+        if (current != null) {
+            AppLogger.warning(
+                TAG,
+                "托盘图标已不在通知区域（Explorer 重启？）——重新添加",
+            )
+            // Drop the stale instance: AWT refuses to add the same object twice.
+            trayIcon = null
+            runCatching { SystemTray.getSystemTray().remove(current) }
+        }
+        if (!isSupported) {
+            lastError = "SystemTray unsupported"
+            AppLogger.warning(TAG, "cannot hide to tray: no system tray on this session")
+            return false
+        }
+        return installAndVerify()
+    }
+
+    /** Runs [addIcon] and waits for it when called off the EDT; reports real presence. */
+    private fun installAndVerify(): Boolean {
+        val body = Runnable { addIcon() }
+        val ok = runCatching {
+            if (SwingUtilities.isEventDispatchThread()) {
+                body.run()
+            } else {
+                // Bounded: a wedged EDT must not hang the close handler forever.
+                SwingUtilities.invokeAndWait(body)
             }
+            true
+        }.onFailure {
+            lastError = it.message ?: it::class.java.simpleName
+            AppLogger.warning(TAG, "tray re-install failed: ${it.message}")
+        }.getOrDefault(false)
+        if (!ok) return false
+        val icon = trayIcon ?: return false
+        return isPresent(icon)
+    }
+
+    /** The one place an icon is created and added. EDT only. */
+    private fun addIcon() {
+        if (trayIcon != null && isPresent(trayIcon!!)) return
+        val exit = exitAction ?: { WindowController.exit() }
+        runCatching {
+            val size = runCatching { SystemTray.getSystemTray().trayIconSize }.getOrNull() ?: java.awt.Dimension(16, 16)
+            val image = iconImage(maxOf(size.width, size.height))
+            val icon = java.awt.TrayIcon(image, "Minis", buildMenu(exit))
+            icon.isImageAutoSize = true
+            icon.addMouseListener(object : MouseAdapter() {
+                override fun mouseClicked(event: MouseEvent) {
+                    if (SwingUtilities.isLeftMouseButton(event)) {
+                        WindowController.show()
+                    }
+                }
+            })
+            // Double click also raises on Windows (and is the only event
+            // some tray shells deliver).
+            icon.addActionListener { WindowController.show() }
+            SystemTray.getSystemTray().add(icon)
+            trayIcon = icon
+            lastError = null
+            AppLogger.info(TAG, "tray icon installed (${size.width}x${size.height})")
+        }.onFailure {
+            trayIcon = null
+            lastError = it.message ?: it::class.java.simpleName
+            AppLogger.warning(TAG, "tray icon not installed: ${it.message}")
         }
     }
 
@@ -111,7 +184,9 @@ object TrayIcon {
      * the in-app banner.
      */
     fun showBalloon(title: String, body: String, kind: Notifier.Kind): Boolean {
-        val icon = trayIcon ?: return false
+        // A *present* icon only: AWT accepts displayMessage() on an icon Explorer
+        // has dropped and shows nothing, which would look like a delivered notice.
+        val icon = trayIcon?.takeIf { isPresent(it) } ?: return false
         return runCatching {
             val messageType = when (kind) {
                 Notifier.Kind.FAILURE -> MessageType.ERROR

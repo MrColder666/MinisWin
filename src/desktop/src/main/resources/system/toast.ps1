@@ -11,7 +11,21 @@
   Contract with the Kotlin side (com.openminis.desktop.system.ToastHelper):
 
     powershell -NoLogo -NoProfile -NonInteractive -ExecutionPolicy Bypass
-               -WindowStyle Hidden -File toast.ps1 -Mode post -Payload <json>
+               -WindowStyle Hidden -EncodedCommand <base64 utf-16le>
+
+  The encoded command is the bootstrap ToastHelper builds (PowerShell.bootstrapScript):
+  it pins [Console]::OutputEncoding to UTF-8, invokes THIS script with the parameters
+  as single-quoted literals and re-exits with the script's exit code:
+
+    & '<this script>' -Mode 'post' -Payload 'C:\Users\…\toast-xyz.json'
+    exit $LASTEXITCODE
+
+  Why not `-File toast.ps1 -Payload <path>`: on a profile such as C:\Users\张伟 the
+  JDK hands the child an ANSI command line and PowerShell 5.1 decodes it with the
+  ANSI code page, so both paths arrive as mojibake ("payload not found" / a shortcut
+  pointing at a wrong path). v0.8.6 moved every non-ASCII value into the encoded
+  command, so the argument vector is pure ASCII. -Mode/-Payload themselves are
+  unchanged, and the JSON payload is read as UTF-8 (with a BOM written by the caller).
 
   -Mode post        build the toast XML from <json> and show it
   -Mode register    create/replace the Start-Menu shortcut + AppUserModelId keys

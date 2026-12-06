@@ -293,6 +293,9 @@ fun DesktopSettingsScreen() {
                     .ifEmpty { "（未注册：任务不会触发）" },
             )
             DiagnosticLine("配置文件", DesktopSettings.file.absolutePath)
+            // 审计 C P1-4：这一行是本平台「密钥有没有加密」的唯一界面依据，
+            // 不是装饰——DPAPI 不可用时它必须明说，而不是让用户以为已经加密。
+            DiagnosticLine("本地密钥（prefs）", com.openminis.desktop.system.Dpapi.describe())
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { refresh() }) { Text("刷新") }

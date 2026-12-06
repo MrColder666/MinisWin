@@ -187,11 +187,27 @@ class UriPermission(
 )
 
 class ContentResolver {
-    fun openInputStream(uri: android.net.Uri): java.io.InputStream =
-        java.io.FileInputStream(java.io.File(java.net.URI(uri.toString())))
+    /**
+     * Only `file:` URIs and plain paths (v0.8.6, audit C P1-9).
+     *
+     * The old body was `FileInputStream(File(java.net.URI(uri.toString())))`, which
+     * threw `IllegalArgumentException` for the FileProvider URIs (unescaped
+     * backslashes / spaces) and `FileSystemNotFoundException` for content URIs.
+     * A scheme the desktop has no provider for is reported as
+     * `FileNotFoundException("unsupported scheme: …")` instead — an IOException
+     * the callers already handle, with a message that says what happened.
+     */
+    fun openInputStream(uri: android.net.Uri): java.io.InputStream {
+        val file = android.net.FileUriPaths.toFile(uri.toString())
+        if (!file.isFile) throw java.io.FileNotFoundException("no such file: ${file.path}")
+        return java.io.FileInputStream(file)
+    }
 
-    fun openOutputStream(uri: android.net.Uri): java.io.OutputStream =
-        java.io.FileOutputStream(java.io.File(java.net.URI(uri.toString())))
+    fun openOutputStream(uri: android.net.Uri): java.io.OutputStream {
+        val file = android.net.FileUriPaths.toFile(uri.toString())
+        file.parentFile?.mkdirs()
+        return java.io.FileOutputStream(file)
+    }
 
     /** Upstream calls the truncate-mode overload when publishing MediaStore rows. */
     fun openOutputStream(uri: android.net.Uri, mode: String?): java.io.OutputStream =

@@ -96,31 +96,76 @@ object WindowController {
      * install makes this exit.
      */
     fun onCloseRequested() {
-        val hide = DesktopSettings.current().closeToTray && TrayIcon.isInstalled
-        if (hide) {
+        val closeToTray = DesktopSettings.current().closeToTray
+        if (closeToTray) {
             hideToTray()
         } else {
-            AppLogger.info(TAG, "close requested -> exit (closeToTray=${DesktopSettings.current().closeToTray}, tray=${TrayIcon.isInstalled})")
+            AppLogger.info(TAG, "close requested -> exit (closeToTray=false)")
             exit()
         }
     }
 
+    /**
+     * Hide to the tray — but only into a tray icon that is **verified present**.
+     *
+     * Two defects of the 0.8.5 behaviour are fixed here (audit A P1-9):
+     *
+     *  1. **The notice went to the wrong channel.** It used
+     *     [Notifier.showBanner], an in-app banner — shown to a window that had
+     *     just been hidden, so "still running in the tray" was never seen. The
+     *     notice now goes through [Notifier.notify], i.e. the system channels in
+     *     their documented order: WinRT toast → tray balloon → (in-app banner as
+     *     the last resort, which a hidden window still cannot show but which is
+     *     at least visible if the window was only minimised).
+     *  2. **"Installed" was a stale field.** `TrayIcon.install` runs via
+     *     `invokeLater`, and after an Explorer restart AWT's icon list is emptied
+     *     while `trayIcon != null` still said "installed" — hiding then left a
+     *     running process with no way back. [TrayIcon.ensurePresent] now checks
+     *     `SystemTray.getSystemTray().getTrayIcons()` and re-adds the icon.
+     *
+     * If the icon cannot be restored, the window is **minimised normally** (the
+     * taskbar button stays) and the reason is logged and shown, because hiding
+     * would be unrecoverable.
+     */
     fun hideToTray() {
         val frame = window ?: return
+        if (!TrayIcon.ensurePresent()) {
+            val why = TrayIcon.statusText()
+            AppLogger.warning(TAG, "not hiding: tray icon unavailable ($why) — minimising instead")
+            minimise(frame)
+            Notifier.showBanner(
+                Notifier.Kind.FAILURE,
+                "无法最小化到托盘，已改为最小化窗口",
+                "$why。托盘图标不可用时不隐藏窗口，否则就没有办法把 Minis 找回来了。",
+                null,
+            )
+            return
+        }
         onEdt { runCatching { frame.isVisible = false } }
         if (!shownCloseHint) {
             shownCloseHint = true
-            // A hidden window cannot show a banner either, but it will be the
-            // first thing the user sees when they reopen — and it is the only
-            // honest explanation of "where did my app go".
-            Notifier.showBanner(
+            // System channel on purpose: the window is hidden from here on, so an
+            // in-app banner would be invisible (that was the 0.8.5 bug).
+            Notifier.notify(
                 Notifier.Kind.TURN_END,
                 "Minis 仍在后台运行",
                 "已最小化到托盘（右下角图标）。右键托盘图标可以退出；也可以在 桌面设置 里改成关窗即退出。",
-                null,
+                sessionId = null,
+                tag = "close-to-tray",
+                force = true,
             )
         }
         AppLogger.info(TAG, "window hidden to tray")
+    }
+
+    /** Minimise without hiding: the taskbar button keeps a way back. */
+    private fun minimise(frame: ComposeWindow) {
+        onEdt {
+            runCatching {
+                if (!frame.isDisplayable) return@runCatching
+                frame.extendedState = frame.extendedState or Frame.ICONIFIED
+            }.onFailure { AppLogger.warning(TAG, "minimise failed: ${it.message}") }
+        }
     }
 
     /** Raise and focus. Safe from any thread; no-op before [attach]. */

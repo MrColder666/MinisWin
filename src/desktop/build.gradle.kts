@@ -13,7 +13,7 @@ plugins {
 }
 
 group = "com.openminis"
-version = "0.8.5"
+version = "0.8.6"
 
 // The upstream UI libraries pull kotlin-stdlib 2.4.x, whose metadata a 2.2.20
 // compiler refuses to read. Pin the stdlib (and drop the legacy jdk7/jdk8
@@ -413,6 +413,14 @@ dependencies {
     ksp("androidx.room:room-compiler:2.8.5")
     implementation("androidx.sqlite:sqlite-bundled:2.7.1")
 
+    // Windows DPAPI for the local secret store (audit C P1-4): pure Java bindings
+    // plus bundled win32 natives for every architecture jpackage can produce, so
+    // `CryptProtectData` is reachable from a jlink image without our own native code.
+    // Implemented in `Dpapi.kt`; if it ever fails to load the shim says so in the
+    // log and in 桌面设置 instead of pretending the file is encrypted.
+    implementation("net.java.dev.jna:jna:5.14.0")
+    implementation("net.java.dev.jna:jna-platform:5.14.0")
+
     // Real SQLite engine for android.database.sqlite (the skill registry, MCP
     // session overrides, the config audit log, voice-correction learning). Room
     // keeps its own bundled driver; this one serves the SQLiteOpenHelper users,
@@ -439,7 +447,7 @@ compose.desktop {
             // from the IDE but every SQLite open fails inside the installed image.
             modules("java.sql", "jdk.unsupported")
             packageName = "Minis"
-            packageVersion = "0.8.5"
+            packageVersion = "0.8.6"
             description = "Minis for Windows"
             vendor = "OpenMinis (GPLv3)"
             // Chromium ships inside the image: <root>/windows/** is merged into

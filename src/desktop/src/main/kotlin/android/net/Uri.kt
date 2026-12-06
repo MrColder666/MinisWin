@@ -89,7 +89,19 @@ class Uri private constructor(private val raw: String) {
     }
 
     companion object {
-        @JvmStatic fun parse(uriString: String): Uri = Uri(uriString)
+        /**
+         * `Uri.parse` — with one desktop-specific rule (v0.8.6, audit C P1-9).
+         *
+         * A raw Windows path (`C:\Users\John Smith\中文 文件.png`) used to be
+         * stored verbatim, so `scheme` read `"C"` (a drive letter looks like a URI
+         * scheme) and every consumer that went through `java.net.URI` failed on
+         * the space. `^[A-Za-z]:[\\/]` is wrapped as a `file:` URI instead —
+         * percent-encoded and absolute, exactly what [fromFile] produces, so the
+         * round-trip through [FileUriPaths.toFile] is byte-identical.
+         */
+        @JvmStatic fun parse(uriString: String): Uri =
+            if (FileUriPaths.isWindowsPath(uriString)) fromFile(java.io.File(uriString.trim()))
+            else Uri(uriString)
         @JvmStatic fun fromFile(file: java.io.File): Uri = Uri(file.toURI().toString())
         @JvmStatic fun fromParts(scheme: String?, ssp: String?, fragment: String?): Uri =
             Uri(listOfNotNull(scheme?.let { "$it:" }, ssp, fragment?.let { "#$it" }).joinToString(""))

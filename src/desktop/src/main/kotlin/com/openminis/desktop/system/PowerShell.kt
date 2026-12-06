@@ -3,6 +3,9 @@ package com.openminis.desktop.system
 import com.openminis.app.logging.AppLogger
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.nio.ByteBuffer
+import java.nio.charset.Charset
+import java.nio.charset.CodingErrorAction
 import java.util.concurrent.TimeUnit
 
 /**
@@ -27,6 +30,23 @@ import java.util.concurrent.TimeUnit
  * verbatim, so a session title or a file path containing `&`, `"` or `%` is
  * never re-parsed by `cmd.exe` (this is also why autostart does not build a
  * command string).
+ *
+ * ### Encodings (v0.8.6, audit A P1-6 / P2-19)
+ *
+ * An argument vector is *not* Unicode-safe on this platform: the JDK 17 launcher
+ * hands the child process an ANSI (`CreateProcessA`-style) command line, and
+ * PowerShell 5.1 decodes it with the ANSI code page. On a machine whose profile
+ * is `C:\Users\张伟` every non-ASCII code unit therefore arrives as `?`, which is
+ * why the toast helper could not find its own script and why a shortcut created
+ * from `-ExePath` pointed at a mojibake path.
+ *
+ * The rule that follows: **nothing non-ASCII ever goes on a command line.**
+ *  - Values are passed with `-EncodedCommand` (base64 of UTF-16LE, ASCII by
+ *    construction) — see [encodedCommand] / [psLiteral], used by
+ *    [ToastHelper] and by the dock terminal's bootstrap.
+ *  - Script failures are decoded with the code page the child actually wrote:
+ *    UTF-8 first (our helpers set `[Console]::OutputEncoding` to UTF-8), then
+ *    the ANSI/OEM code page for tools like `reg.exe` that write the OEM one.
  */
 internal object PowerShell {
 
@@ -65,6 +85,45 @@ internal object PowerShell {
 
     fun isAvailable(): Boolean = host() != null
 
+    // -- Encoding-safe argument passing ----------------------------------------
+
+    /**
+     * `-EncodedCommand` payload: base64 of UTF-16LE.
+     *
+     * This is the one form that survives the ANSI argv round-trip, because the
+     * command line then contains nothing but `[A-Za-z0-9+/=]`. Every non-ASCII
+     * character — a script path under `C:\Users\张伟`, a shortcut path, a toast
+     * body — travels *inside* this string and cannot be re-encoded by the OS.
+     */
+    fun encodedCommand(script: String): String =
+        java.util.Base64.getEncoder().encodeToString(script.toByteArray(Charsets.UTF_16LE))
+
+    /**
+     * A PowerShell single-quoted literal. Single quotes are the only character
+     * that needs doubling, and nothing is interpolated inside them — so a path
+     * with `$`, `` ` `` or `"` (all common in user names) is inert.
+     */
+    fun psLiteral(value: String): String = "'" + value.replace("'", "''") + "'"
+
+    /**
+     * Build a bootstrap script that runs [scriptFile] with [parameters] and
+     * propagates its exit code, with the console code page pinned to UTF-8.
+     *
+     * `[Console]::OutputEncoding` is set *before* the script runs so its own
+     * stdout/stderr bytes are UTF-8 regardless of the machine's OEM code page
+     * (`chcp 65001` is the same thing via the console, which a piped child does
+     * not have).
+     */
+    fun bootstrapScript(scriptFile: File, parameters: List<Pair<String, String>>): String {
+        val args = parameters.joinToString(" ") { (name, value) -> "-$name ${psLiteral(value)}" }
+        return buildString {
+            appendLine("\$ErrorActionPreference = 'Stop'")
+            appendLine("try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding \$false } catch { }")
+            appendLine("& ${psLiteral(scriptFile.absolutePath)} $args")
+            appendLine("exit \$LASTEXITCODE")
+        }
+    }
+
     /**
      * Run [command] (executable + arguments) and wait at most [timeoutMs].
      * Always returns; failures are in [Result.error] / [Result.exitCode].
@@ -100,14 +159,14 @@ internal object PowerShell {
             if (!finished) {
                 killTree(started)
                 reader.join(500)
-                val text = out.toString(Charsets.UTF_8.name()).trim()
+                val text = decode(out.toByteArray()).trim()
                 AppLogger.warning(TAG, "timed out after ${timeoutMs}ms: ${command.firstOrNull()} ${text.take(200)}")
                 return Result(-1, text, timedOut = true, durationMs = elapsedMs(startedAt))
             }
             reader.join(1000)
             Result(
                 exitCode = started.exitValue(),
-                output = out.toString(Charsets.UTF_8.name()).trim(),
+                output = decode(out.toByteArray()).trim(),
                 timedOut = false,
                 durationMs = elapsedMs(startedAt),
             )
@@ -116,6 +175,36 @@ internal object PowerShell {
             AppLogger.warning(TAG, "cannot run ${command.firstOrNull()}: ${t.message}")
             Result(-1, "", timedOut = false, durationMs = elapsedMs(startedAt), error = t.message ?: t::class.java.simpleName)
         }
+    }
+
+    /**
+     * Decode a helper's stdout/stderr with the encoding the child actually used.
+     *
+     * PowerShell writes UTF-8 whenever the script pins `[Console]::OutputEncoding`
+     * (both bundled helpers do, see [bootstrapScript]) and PowerShell 7 always
+     * does. `reg.exe` cannot be told, and writes the **OEM** code page — decoding
+     * that as UTF-8 produced the mojibake diagnostics of audit A P2-19.
+     *
+     * So: strict UTF-8 first; only when the bytes are not valid UTF-8 fall back
+     * to the platform's ANSI/OEM code page (`native.encoding`, i.e. CP936 on a
+     * Chinese Windows). Valid UTF-8 is never re-interpreted, so a message that
+     * happens to contain Chinese stays correct.
+     */
+    private fun decode(bytes: ByteArray): String {
+        if (bytes.isEmpty()) return ""
+        val strict = Charsets.UTF_8.newDecoder()
+            .onMalformedInput(CodingErrorAction.REPORT)
+            .onUnmappableCharacter(CodingErrorAction.REPORT)
+        runCatching { return strict.decode(ByteBuffer.wrap(bytes)).toString() }
+        return runCatching { String(bytes, consoleCharset()) }.getOrDefault(String(bytes, Charsets.ISO_8859_1))
+    }
+
+    /** The code page this machine's console tools write (`native.encoding` on 17+). */
+    private fun consoleCharset(): Charset {
+        val name = System.getProperty("native.encoding")
+            ?: System.getProperty("sun.jnu.encoding")
+            ?: "windows-1252"
+        return runCatching { Charset.forName(name) }.getOrDefault(Charsets.ISO_8859_1)
     }
 
     private fun killTree(process: Process) {

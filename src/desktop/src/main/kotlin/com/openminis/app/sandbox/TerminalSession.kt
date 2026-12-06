@@ -28,9 +28,9 @@ import java.util.concurrent.TimeUnit
  * runs a *host* shell with pipes and keeps the same public surface:
  *
  *  - the shell is **PowerShell** by default (`powershell.exe -NoLogo -NoProfile
- *    -NoExit -Command -`, decision #2 of `docs/DESKTOP-SHELL.md`): it reads the
- *    lines written to its stdin and executes them in one runspace, so `cd`, `$x`
- *    and functions survive between commands. `MINIS_SHELL` overrides it, and
+ *    -EncodedCommand <bootstrap>`, see [terminalBootstrap]): it pins the console
+ *    encodings to UTF-8, then reads the lines written to its stdin and executes
+ *    them in one runspace, so `cd`, `$x` and functions survive between commands. `MINIS_SHELL` overrides it, and
  *    Git for Windows' `bash`/`sh` is the fallback when no PowerShell exists;
  *  - [lines] is what the dock console displays: UTF-8 decoded, ANSI escape
  *    sequences stripped, `\r\n` normalised, bounded to the last 2 000 lines so
@@ -73,9 +73,61 @@ class TerminalSession(private val context: Context) {
 
         private data class ShellSpec(val command: List<String>, val label: String)
 
-        /** `powershell.exe -NoLogo -NoProfile -NoExit -Command -` (the documented shape). */
+        /**
+         * The bootstrap the terminal runs, passed with `-EncodedCommand`
+         * (base64 of UTF-16LE) instead of `-Command -`.
+         *
+         * ### The byte path that used to break (v0.8.6, audit A P1-6 / P2-19)
+         *
+         *  - Java writes `sendText()` lines as **UTF-8** bytes into the pipe.
+         *  - `powershell.exe -Command -` decodes that pipe with
+         *    `[Console]::InputEncoding`, which is the *console code page* (CP936
+         *    on a Chinese Windows, CP437 on a US one). A UTF-8 `测` (`E6 B5 8B`)
+         *    was therefore read as three CP936 characters and every Chinese
+         *    command, path or file name typed in the dock's 终端 produced garbage.
+         *  - The same asymmetry ran the other way for output: PowerShell wrote
+         *    its own text in the OEM code page while [appendDecoded] decoded
+         *    UTF-8, so a Chinese file listing came back as `????`.
+         *
+         * Setting `[Console]::InputEncoding` *inside* a `-Command -` invocation is
+         * too late: PowerShell has already opened the stdin reader with the code
+         * page it started with. So the encodings are pinned in a bootstrap that
+         * runs before the first read, and only then is stdin consumed — one line
+         * per iteration, in the same runspace, so `cd` / `$x` / functions still
+         * survive between commands exactly as before.
+         *
+         * `Invoke-Expression` runs in the caller's scope, which is what keeps
+         * `$x = 1` visible to the next line. Ctrl+C is unchanged: a pipe has no
+         * SIGINT, [interrupt] restarts the shell.
+         */
+        private fun terminalBootstrap(): String = buildString {
+            appendLine("\$ErrorActionPreference = 'Continue'")
+            appendLine("try { [Console]::InputEncoding  = New-Object System.Text.UTF8Encoding \$false } catch { }")
+            appendLine("try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding \$false } catch { }")
+            appendLine("while (\$true) {")
+            appendLine("  \$line = [Console]::In.ReadLine()")
+            appendLine("  if (\$null -eq \$line) { break }")
+            appendLine("  if (\$line.Trim().Length -eq 0) { continue }")
+            appendLine("  try { Invoke-Expression \$line } catch { [Console]::Out.WriteLine(\$_.Exception.Message) }")
+            appendLine("}")
+        }
+
+        /**
+         * `powershell.exe -EncodedCommand <bootstrap>`.
+         *
+         * The encoded form is also what makes a Chinese *working directory*
+         * (`C:\Users\张伟\…`, the default [workingDirectory] on such a profile)
+         * survive: it travels as UTF-16 inside the base64, never as ANSI argv.
+         */
         private fun powerShellSpec(exe: String): ShellSpec = ShellSpec(
-            listOf(exe, "-NoLogo", "-NoProfile", "-NoExit", "-Command", "-"),
+            listOf(
+                exe,
+                "-NoLogo",
+                "-NoProfile",
+                "-ExecutionPolicy", "Bypass",
+                "-EncodedCommand",
+                com.openminis.desktop.system.PowerShell.encodedCommand(terminalBootstrap()),
+            ),
             "PowerShell ($exe)",
         )
 

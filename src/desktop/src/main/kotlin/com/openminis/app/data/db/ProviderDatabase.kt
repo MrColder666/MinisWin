@@ -12,6 +12,17 @@ import java.io.File
  * Desktop counterpart of upstream's `data/db/ProviderDatabase.kt` — same
  * entities, same version, same DAO accessor, so upstream's ProviderRepository
  * compiles unchanged. Stored next to the chat database as `provider.db`.
+ *
+ * ### Schema upgrades (v0.8.6, audit A P1-10)
+ *
+ * `version = 4` had no `Migration` and no fallback, so a schema bump would have
+ * failed every existing user at the first query with
+ * `IllegalStateException: A migration from 4 to 5 was required but not found`.
+ * The policy — backup to `provider.db.bak-<timestamp>` (newest 2 kept) before
+ * opening, destructive fallback instead of throwing, and a WARNING that names
+ * the backup — is documented once in [DatabaseSafety]. Provider *config* is
+ * re-enterable, so a rebuild is survivable; the backup still lets a user recover
+ * the exact model groups and API keys they had.
  */
 @Database(
     entities = [
@@ -39,9 +50,13 @@ abstract class ProviderDatabase : RoomDatabase() {
 
         private fun build(context: Context): ProviderDatabase {
             val file = File(context.filesDir, "provider.db").also { it.parentFile?.mkdirs() }
+            // See AppDatabase.build: the backup has to exist before the open decision.
+            val backup = DatabaseSafety.backupBeforeOpen(file, "ProviderDatabase")
             return Room.databaseBuilder<ProviderDatabase>(name = file.absolutePath)
                 .setDriver(BundledSQLiteDriver())
                 .setQueryCoroutineContext(Dispatchers.IO)
+                .addCallback(DatabaseSafety.callback("ProviderDatabase", { file }, backup))
+                .fallbackToDestructiveMigration(true)
                 .build()
         }
     }
