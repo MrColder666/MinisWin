@@ -196,8 +196,14 @@ object WindowController {
         if (SwingUtilities.isEventDispatchThread()) block() else SwingUtilities.invokeLater(block)
     }
 
-    /** The packaged icon for the dev-run frame; empty array is a valid no-op image. */
+    /**
+     * The packaged icon for the frame (Compose's `Window(icon = …)` already
+     * covers the window; this keeps the AWT frame correct before/without it).
+     * Prefers the official `icons/minis.png` that ships with the app, falls back
+     * to the tray mark; an empty array is a valid no-op image.
+     */
     private fun iconBytes(): ByteArray = runCatching {
-        javaClass.getResourceAsStream("/system/minis-tray-64.png")?.use { it.readBytes() }
+        val official = javaClass.getResourceAsStream("/icons/minis.png")?.use { it.readBytes() }
+        official ?: javaClass.getResourceAsStream("/system/minis-tray-64.png")?.use { it.readBytes() }
     }.getOrNull() ?: ByteArray(0)
 }

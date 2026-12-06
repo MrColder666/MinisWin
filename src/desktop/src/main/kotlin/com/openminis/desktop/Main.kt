@@ -7,10 +7,12 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
@@ -24,6 +26,7 @@ import com.openminis.app.ui.navigation.AppNavigation
 import com.openminis.app.ui.navigation.Routes
 import com.openminis.app.ui.theme.MinisTheme
 import com.openminis.desktop.dock.DockPanel
+import com.openminis.desktop.platform.AppIcon
 import com.openminis.desktop.platform.ComputerUse
 import com.openminis.desktop.platform.FilePickers
 import com.openminis.desktop.system.DesktopSettingsScreen
@@ -79,12 +82,19 @@ fun main(args: Array<String>) {
 private fun runApp() = application {
     val exit: () -> Unit = { exitApplication() }
     val settingsVisible by DesktopSettingsWindow.visible.collectAsState()
+    // The window/taskbar icon. Without it Compose Desktop falls back to the
+    // default Kotlin logo; `AppIcon` loads the same PNG jpackage puts into the
+    // .exe, so the title bar, Alt-Tab, the taskbar and the file icon agree.
+    // Compose's `Window(icon = …)` takes a Painter, so the ImageBitmap is
+    // wrapped once and remembered instead of per recomposition.
+    val windowIcon = remember { AppIcon.load()?.let { BitmapPainter(it) } }
 
     Window(
         // Decision #3: hide to the tray by default, really exit when the user
         // turned that off (or when there is no tray to hide into).
         onCloseRequest = { WindowController.onCloseRequested() },
         title = "Minis",
+        icon = windowIcon,
         state = rememberWindowState(size = DpSize(1180.dp, 820.dp)),
     ) {
         // The frame exists only inside this scope: hand it to the shell once,
@@ -142,6 +152,7 @@ private fun runApp() = application {
         Window(
             onCloseRequest = { DesktopSettingsWindow.close() },
             title = "桌面设置 · Minis",
+            icon = windowIcon,
             state = rememberWindowState(size = DpSize(580.dp, 780.dp)),
         ) {
             MinisTheme(darkTheme = true) {
