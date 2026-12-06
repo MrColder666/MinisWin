@@ -77,6 +77,33 @@ jobs:
           $files = Get-ChildItem -Recurse -File $bundle
           Write-Host ("bundle: {0} files, {1:N1} MB" -f $files.Count, (($files | Measure-Object Length -Sum).Sum / 1MB))
 
+      # A zip of the app image: no MSI, no installer, no rollback folder. The
+      # MSI needs to create Config.Msi on whichever drive the user installs to
+      # and can fail with "Error 5" on a restricted non-system drive; the
+      # portable build sidesteps that entire class of problem.
+      - name: Portable app image (no installer)
+        if: success()
+        run: gradle --no-daemon createDistributable
+
+      - name: Zip the portable image
+        if: success()
+        shell: pwsh
+        run: |
+          $app = (Get-ChildItem -Directory "build/compose/binaries/main/app" | Select-Object -First 1).FullName
+          $ver = (Select-String -Path "build.gradle.kts" -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          $zip = Join-Path (Get-Location) "build/Minis-$ver-portable.zip"
+          if (Test-Path $zip) { Remove-Item $zip }
+          Compress-Archive -Path (Join-Path $app '*') -DestinationPath $zip -CompressionLevel Optimal
+          Write-Host "portable zip: $zip"
+          Get-Item $zip | Select-Object Name, Length
+
+      - uses: actions/upload-artifact@v4
+        if: success()
+        with:
+          name: minis-portable
+          path: src/desktop/build/Minis-*-portable.zip
+          if-no-files-found: error
+
       - uses: actions/upload-artifact@v4
         if: success()
         with:
@@ -96,6 +123,8 @@ jobs:
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
-          files: src/desktop/build/compose/binaries/main/msi/*.msi
+          files: |
+            src/desktop/build/compose/binaries/main/msi/*.msi
+            src/desktop/build/Minis-*-portable.zip
           prerelease: ${{ contains(github.ref_name, '-beta') }}
           fail_on_unmatched_files: false
