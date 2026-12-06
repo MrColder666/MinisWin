@@ -116,6 +116,8 @@ fun DockBrowserTab() {
         val wanted = target?.url
         if (!wanted.isNullOrBlank()) {
             pool.selectOrCreateTabForURL(wanted)?.let { pool.selectTab(it.id) }
+            // Applied once: re-entering the tab must not reload the request's URL.
+            DockController.consumeBrowserUrl()
         } else {
             pool.ensureTabForUI()
         }

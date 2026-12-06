@@ -22,7 +22,7 @@ import androidx.compose.material.icons.automirrored.filled.InsertDriveFile
 import androidx.compose.material.icons.outlined.ArrowUpward
 import androidx.compose.material.icons.outlined.Close
 import androidx.compose.material.icons.outlined.Folder
-import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Visibility
 import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.HorizontalDivider
@@ -43,6 +43,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.runtime.LaunchedEffect
 import com.openminis.app.ui.preview.WebPreviewDockContent
 import com.openminis.app.ui.preview.WebViewHolder
 import com.openminis.app.ui.sandbox.FileItem
@@ -81,12 +82,28 @@ fun DockFilesTab() {
             "downloads" to AppPaths.downloads,
         ).map { it.first to it.second.toFile() }
     }
-    var current by remember(target?.seq) {
-        mutableStateOf(target?.directory?.takeIf { it.isDirectory } ?: AppPaths.root.toFile())
-    }
-    var preview by remember(target?.seq) { mutableStateOf(target?.file) }
-    var showHidden by remember { mutableStateOf(false) }
+    var current by remember { mutableStateOf(FilesTabState.current) }
+    var preview by remember { mutableStateOf(FilesTabState.preview) }
+    var showHidden by remember { mutableStateOf(FilesTabState.showHidden) }
     var revision by remember { mutableStateOf(0) }
+
+    // A route's request is applied once and then dropped from the request object,
+    // so switching dock tabs (which remounts this composable) neither replays it
+    // nor loses where the user had browsed to.
+    LaunchedEffect(target?.seq) {
+        val request = target ?: return@LaunchedEffect
+        request.directory?.takeIf { it.isDirectory }?.let { current = it }
+        request.file?.let { file ->
+            file.file.parentFile?.let { current = it }
+            preview = file
+        }
+        DockController.consumeFilesRequest()
+    }
+    LaunchedEffect(current, preview, showHidden) {
+        FilesTabState.current = current
+        FilesTabState.preview = preview
+        FilesTabState.showHidden = showHidden
+    }
 
     Column(Modifier.fillMaxSize()) {
         Row(
@@ -209,7 +226,7 @@ private fun FilePreviewPane(item: FileItem, onClose: () -> Unit, modifier: Modif
                 modifier = Modifier.weight(1f),
             )
             TextButton(onClick = { openWithSystem(item.file) }) {
-                Icon(Icons.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
+                Icon(Icons.AutoMirrored.Outlined.OpenInNew, contentDescription = null, modifier = Modifier.size(14.dp))
             }
             TextButton(onClick = onClose) {
                 Icon(Icons.Outlined.Close, contentDescription = "关闭预览", modifier = Modifier.size(14.dp))
@@ -248,6 +265,17 @@ private fun FilePreviewPane(item: FileItem, onClose: () -> Unit, modifier: Modif
             }
         }
     }
+}
+
+/**
+ * What the 文件 tab is looking at, kept out of the composition: the tab unmounts
+ * whenever another dock tab is selected, and a remembered value would send the
+ * user back to the root folder each time.
+ */
+private object FilesTabState {
+    var current: File = AppPaths.root.toFile()
+    var preview: FileItem? = null
+    var showHidden: Boolean = false
 }
 
 /** Directory listing as [FileItem]s, folders first, case-insensitive by name. */

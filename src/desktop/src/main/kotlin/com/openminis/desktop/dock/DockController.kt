@@ -1,5 +1,6 @@
 package com.openminis.desktop.dock
 
+import android.content.Context
 import com.openminis.app.browser.BrowserHistoryStore
 import com.openminis.app.browser.BrowserTabPool
 import com.openminis.app.sandbox.TerminalSession
@@ -119,6 +120,15 @@ object DockController {
 
     private var seq = 0L
 
+    /**
+     * The shell for the 终端 tab when no route handed one over. Kept here (not in
+     * the composable) so switching dock tabs does not spawn a second PowerShell.
+     */
+    private var defaultSession: TerminalSession? = null
+
+    fun defaultTerminalSession(context: Context): TerminalSession =
+        defaultSession ?: TerminalSession(context.applicationContext).also { defaultSession = it }
+
     /** Tabs in display order (the strip and the tab row both walk it). */
     val visibleTabs: List<DockTab> get() = DockTab.entries
 
@@ -177,6 +187,20 @@ object DockController {
 
     /** Show [tab], expanding a collapsed strip. */
     fun open(tab: DockTab) = show(tab)
+
+    /** The 浏览器 tab opened the request's URL: a revisit must not reload it. */
+    fun consumeBrowserUrl() {
+        val current = _browser.value ?: return
+        if (current.url != null) _browser.value = current.copy(url = null)
+    }
+
+    /** The 文件 tab applied the requested directory/file to its own browsing state. */
+    fun consumeFilesRequest() {
+        val current = _files.value ?: return
+        if (current.directory != null || current.file != null) {
+            _files.value = current.copy(directory = null, file = null)
+        }
+    }
 
     /**
      * The 终端 tab typed the request's `initCommand`: drop it so a later revisit

@@ -178,19 +178,15 @@ fun FilePreviewScreen(
     sessionId: String? = null,
     onBack: () -> Unit,
 ) {
+    // `Routes.FILE_PREVIEW` is a `dialog()` destination: anything drawn here would
+    // be a modal window, so this renders nothing and lets the dock be the surface.
     LaunchedEffect(item) {
         DockController.openFiles(
             directory = item.file.parentFile,
             file = item,
             sessionId = sessionId,
         )
-        delay(80)
+        delay(40)
         runCatching { onBack() }
     }
-    DockOpenedNotice(
-        tab = DockTab.FILES,
-        title = item.name,
-        detail = "预览在右侧「文件」面板里打开。",
-        onBack = onBack,
-    )
 }

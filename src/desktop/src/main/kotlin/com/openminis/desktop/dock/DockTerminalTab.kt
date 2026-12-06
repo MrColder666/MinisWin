@@ -65,8 +65,8 @@ import kotlinx.coroutines.launch
 fun DockTerminalTab() {
     val appContext = LocalContext.current.applicationContext
     val target by DockController.terminalTarget.collectAsState()
-    val fallback = remember { TerminalSession(appContext) }
-    val session = target?.session ?: fallback
+    // One shell for the tab even across remounts (see DockController.defaultTerminalSession).
+    val session = target?.session ?: DockController.defaultTerminalSession(appContext)
 
     var command by remember { mutableStateOf("") }
     val transcript by session.transcript.collectAsState()
@@ -90,7 +90,10 @@ fun DockTerminalTab() {
     // Start the shell on first mount of this tab; a route that asked for a
     // specific command (`initCommand`) has it typed once the prompt exists.
     LaunchedEffect(session, target?.seq) {
-        if (!session.isRunning) session.start(target?.sessionId)
+        if (!session.isRunning) {
+            // Spawning PowerShell blocks for a moment: keep it off the UI thread.
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { session.start(target?.sessionId) }
+        }
         val init = target?.initCommand
         if (!init.isNullOrBlank()) {
             session.sendLine(init)
