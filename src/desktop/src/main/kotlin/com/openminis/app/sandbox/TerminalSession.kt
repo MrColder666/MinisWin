@@ -149,6 +149,7 @@ class TerminalSession(private val context: Context) {
             appendLine("  }")
             appendLine("}")
             appendLine("\$__out.Flush()")
+        }
 
         /**
          * `powershell.exe -EncodedCommand <bootstrap>`.
