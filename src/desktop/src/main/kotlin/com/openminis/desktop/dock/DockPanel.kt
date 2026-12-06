@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronLeft
@@ -34,6 +35,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
@@ -164,11 +166,21 @@ private fun DockHeader() {
             selectedTabIndex = state.tab.ordinal,
             modifier = Modifier.weight(1f),
         ) {
-            DockTab.entries.forEach { tab ->
+            DockController.visibleTabs.forEach { tab ->
+                val pending = tab in state.pendingTabs
                 Tab(
                     selected = state.tab == tab,
                     onClick = { DockController.open(tab) },
-                    text = { Text(tab.label, style = MaterialTheme.typography.labelMedium) },
+                    // The badge exists here too: a request parked behind the tab
+                    // the user is working in is marked on the tab row while the
+                    // panel is open, and on the strip icon while it is collapsed.
+                    text = {
+                        Text(
+                            text = if (pending) "${tab.label} •" else tab.label,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (pending) MaterialTheme.colorScheme.tertiary else Color.Unspecified,
+                        )
+                    },
                     icon = { Icon(dockIcon(tab), contentDescription = null, modifier = Modifier.size(18.dp)) },
                 )
             }

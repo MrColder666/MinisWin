@@ -132,7 +132,7 @@ object DesktopResourceValues {
         // A classic-View consumer (an ImageView in the overlay controller) cannot
         // take a Compose ImageVector, so a mapped id becomes a solid tile in its
         // accent colour — visible, and the same colour the Compose twin uses.
-        if (vector(resId) != null) return BitmapDrawable(Bitmap.wrap(solidImage(48, 48, mappedColor(resId))))
+        if (vector(resId) != null) return BitmapDrawable(Bitmap.wrap(solidImage(48, 48, mappedColor(resId) ?: PLACEHOLDER_ARGB)))
         reportOnce(resId, "drawable")
         return BitmapDrawable(Bitmap.wrap(placeholderImage(48, 48)))
     }
