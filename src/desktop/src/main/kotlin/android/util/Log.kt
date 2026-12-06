@@ -6,6 +6,33 @@ package android.util
  * unchanged. Output goes to the process console with the same tag shape.
  */
 object Log {
+    /**
+     * The JVM's ORIGINAL stdout, captured before `AppLogger` replaces
+     * `System.out` with its capture stream.
+     *
+     * Why: `AppLogger.log()` is `@Synchronized` and calls this shim, while the
+     * capture stream's `write()` calls back into `AppLogger.writeFileLine()`.
+     * Writing through the *capture* stream therefore takes its `PrintStream`
+     * monitor while holding the `AppLogger` monitor, and a background thread
+     * that is printing holds the `PrintStream` monitor while waiting for the
+     * `AppLogger` monitor — a textbook ABBA deadlock. Measured on a real
+     * machine with `jcmd Thread.print`:
+     *
+     *     "main"  BLOCKED  at java.io.PrintStream.writeln
+     *             - locked <…AppLogger>
+     *     "minis-scheduled-boot"  BLOCKED  at AppLogger.writeFileLine
+     *
+     * The app then sat at 60 MB with no window, on every launch. Writing through
+     * this field keeps the shim's output (and its stack traces) out of the
+     * capture stream, so the two locks are never taken in opposite orders. The
+     * lines still reach the log file via `AppLogger.writeFileLine`, which every
+     * `AppLogger.log()` call performs itself.
+     */
+    @JvmStatic
+    var rawOut: java.io.PrintStream? = null
+
+    private val sink: java.io.PrintStream get() = rawOut ?: System.out
+
     const val VERBOSE = 2
     const val DEBUG = 3
     const val INFO = 4
@@ -57,8 +84,8 @@ object Log {
     @JvmStatic fun getStackTraceString(tr: Throwable?): String = tr?.stackTraceToString() ?: ""
 
     private fun print(level: Char, tag: String, msg: String, tr: Throwable?): Int {
-        println("$level/$tag: $msg")
-        tr?.printStackTrace()
+        runCatching { sink.println("$level/$tag: $msg") }
+        if (tr != null) runCatching { tr.printStackTrace(sink) }
         return 0
     }
 }

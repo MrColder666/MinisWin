@@ -290,6 +290,10 @@ private fun hasInteractiveDesktop(): Boolean {
  */
 private fun startLogging() {
     runCatching {
+        // BEFORE AppLogger swaps System.out for its capture stream: remember the
+        // real stdout so `android.util.Log` never writes through the capture
+        // stream (that pair of locks deadlocks — see Log.rawOut).
+        android.util.Log.rawOut = System.out
         AppLogger.primeContext(AppContext)
         AppLogger.init(AppContext)
         if (!AppLogger.isEnabled(AppContext)) AppLogger.setEnabled(AppContext, true)
