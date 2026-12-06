@@ -28,8 +28,20 @@ object SystemIntegration {
 
     private const val TAG = "SystemIntegration"
 
-    /** Tokens seen before the window existed; replayed by [onWindowReady]. */
+    /**
+     * Tokens seen before the window existed; replayed by [onWindowReady].
+     *
+     * Guarded by [activationLock] **together with** [windowReady] (audit A
+     * P2-14). The old code read `windowReady` and then enqueued in two separate
+     * steps, so a token forwarded on the listener thread could read
+     * `windowReady == false`, get pre-empted, and then be enqueued *after*
+     * [onWindowReady] had already drained the queue — the click was lost and the
+     * app opened on the wrong screen. One lock covers the decision and the
+     * append, and the flush loops until the queue is empty.
+     */
     private val pendingActivations = mutableListOf<String>()
+
+    private val activationLock = Any()
 
     @Volatile
     private var windowReady = false
@@ -67,6 +79,16 @@ object SystemIntegration {
             AppLogger.warning(TAG, "notifier not installed: ${it.message}")
         }
 
+        // 4b. The AUMID shortcut (audit A P2-16). Registering it is a
+        // PowerShell run of up to 25 s, and it used to happen *inside* the first
+        // toast's delivery on the single delivery thread — so the first
+        // notification of a session blocked that thread for up to half a minute
+        // and the eight-slot queue dropped everything that arrived meanwhile.
+        // Start it now, on its own thread, and let delivery only post.
+        runCatching { ToastHelper.preRegisterAsync() }.onFailure {
+            AppLogger.warning(TAG, "AUMID pre-registration not started: ${it.message}")
+        }
+
         // 5. Deliver what launched us (queued until the window exists).
         handleLaunchArguments(arguments.toList())
 
@@ -88,7 +110,7 @@ object SystemIntegration {
 
     /** Called by [WindowController.attach] once a frame exists. */
     fun onWindowReady() {
-        windowReady = true
+        synchronized(activationLock) { windowReady = true }
         ForegroundState.refresh()
         flushPendingActivation()
     }
@@ -103,31 +125,58 @@ object SystemIntegration {
      */
     fun handleLaunchArguments(arguments: List<String>) {
         val tokens = activationTokens(arguments)
-        val ready = windowReady
-        if (!ready && tokens.isNotEmpty()) {
-            synchronized(pendingActivations) { pendingActivations += tokens }
-            return
-        }
         if (tokens.isEmpty()) {
             // A bare second launch: the user just wants the window back.
             WindowController.show()
             return
         }
+        // Decide *and* enqueue under one lock: the window cannot become ready
+        // between the two statements any more.
+        val queued = synchronized(activationLock) {
+            if (!windowReady) pendingActivations += tokens
+            !windowReady
+        }
+        if (queued) {
+            AppLogger.info(TAG, "activation queued until the window exists: ${tokens.size} token(s)")
+            return
+        }
+        deliver(tokens)
+    }
+
+    /** Applies each token, one failure at a time, without dropping the rest. */
+    private fun deliver(tokens: List<String>) {
         tokens.forEach { token ->
-            if (!Notifier.handleActivation(token)) {
-                AppLogger.info(TAG, "ignored launch argument: ${token.take(40)}")
-            }
+            runCatching { Notifier.handleActivation(token) }
+                .onSuccess { handled ->
+                    if (!handled) AppLogger.info(TAG, "ignored launch argument: ${token.take(40)}")
+                }
+                .onFailure {
+                    AppLogger.warning(TAG, "activation '${token.take(40)}' failed: ${it.message}")
+                    CrashHandler.record(it, origin = "activation[${token.take(20)}]", fatal = false)
+                }
         }
     }
 
+    /**
+     * Drains the queue, **looping until it is empty**: a token forwarded while
+     * this flush is running (batched by another thread's `handleLaunchArguments`)
+     * used to sit in the list until the next launch. The lock is released while
+     * the tokens are applied so a slow navigation cannot block the listener
+     * thread that queues the next one.
+     */
     private fun flushPendingActivation() {
-        if (pendingActivations.isEmpty()) return
-        val queued = synchronized(pendingActivations) {
-            val copy = pendingActivations.toList()
-            pendingActivations.clear()
-            copy
+        while (true) {
+            val queued = synchronized(activationLock) {
+                if (pendingActivations.isEmpty()) {
+                    emptyList()
+                } else {
+                    pendingActivations.toList().also { pendingActivations.clear() }
+                }
+            }
+            if (queued.isEmpty()) return
+            AppLogger.info(TAG, "flushing ${queued.size} queued activation token(s)")
+            deliver(queued)
         }
-        queued.forEach { Notifier.handleActivation(it) }
     }
 
     /**

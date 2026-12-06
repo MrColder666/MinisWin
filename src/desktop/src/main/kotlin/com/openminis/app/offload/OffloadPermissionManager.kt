@@ -163,6 +163,17 @@ object OffloadPermissionManager {
      * Suspends until [respondToAndroidPermission] or [SYSTEM_DIALOG_TIMEOUT_MS].
      */
     suspend fun requestAndroidPermission(permissions: List<String>): AndroidPermissionResult {
+        // Nothing on this platform implements any of these capabilities (audit C
+        // P2-18): answer DENIED immediately with the reason, instead of parking
+        // the caller for SYSTEM_DIALOG_TIMEOUT_MS (120 s) on a dialog nobody can
+        // usefully answer — a background tool call used to sit that long.
+        if (com.openminis.desktop.platform.PlatformCapabilities.noneAvailable(permissions)) {
+            val why = permissions.mapNotNull {
+                com.openminis.desktop.platform.PlatformCapabilities.permissionReason(it)
+            }.distinct().joinToString("；")
+            com.openminis.app.logging.AppLogger.info(TAG, "运行时权限在桌面版不可用，直接回答 DENIED：$why")
+            return AndroidPermissionResult.DENIED
+        }
         val timed = withTimeoutOrNull(SYSTEM_DIALOG_TIMEOUT_MS) {
             suspendCancellableCoroutine<AndroidPermissionResult> { cont ->
                 androidPermissionContinuation = cont
@@ -249,6 +260,18 @@ object OffloadPermissionManager {
         request: SettingsGateRequest,
         check: () -> Boolean,
     ): AndroidPermissionResult {
+        // The gate's whole purpose is "open Android's settings page and grant it
+        // there". When the capability does not exist on this platform there is no
+        // page to open, so say so instead of showing a dialog whose only button
+        // leads nowhere (audit C P2-18).
+        if (!com.openminis.desktop.platform.PlatformCapabilities.isPermissionAvailable(request.id)) {
+            com.openminis.app.logging.AppLogger.info(
+                TAG,
+                "settings gate '${request.id}' skipped: " +
+                    (com.openminis.desktop.platform.PlatformCapabilities.permissionReason(request.id) ?: ""),
+            )
+            return AndroidPermissionResult.DENIED
+        }
         if (!lockWithin(settingsGateTurn)) {
             timedOut("settings gate '${request.id}': no turn")
             return AndroidPermissionResult.TIMEOUT

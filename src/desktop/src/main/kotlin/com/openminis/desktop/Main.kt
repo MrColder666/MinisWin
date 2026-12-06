@@ -9,6 +9,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
@@ -17,6 +18,8 @@ import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Window
+import androidx.compose.ui.window.WindowPlacement
+import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import androidx.navigation.NavHostController
@@ -42,7 +45,9 @@ import com.openminis.desktop.system.NotificationBanner
 import com.openminis.desktop.system.Shutdown
 import com.openminis.desktop.system.SystemIntegration
 import com.openminis.desktop.system.WindowController
+import com.openminis.desktop.system.WindowGeometryStore
 import com.openminis.desktop.web.CefBrowserEngine
+import kotlinx.coroutines.flow.collectLatest
 
 /**
  * The Windows app: the upstream navigation graph, rendered by Compose
@@ -72,6 +77,17 @@ fun main(args: Array<String>) {
     // behind: no window, no log, no message (the "打不开 / 没反应" report).
     // Installed *first*, before any code that could throw.
     CrashHandler.install()
+
+    // ------------------------------------------------------- 0b. UI thread id
+    // `android.os.Looper.isCurrentThread` used to freeze to whichever thread
+    // first *touched* the main looper — on the desktop that is usually a worker
+    // (the first tool call), so every "are we on the UI thread?" question was
+    // answered about the wrong thread (audit C P2-19). The AWT event dispatch
+    // thread is this app's UI thread; register it explicitly, before any
+    // upstream code can post from a background thread.
+    runCatching {
+        javax.swing.SwingUtilities.invokeLater { android.os.Looper.registerUiThread() }
+    }.onFailure { AppLogger.warning("Desktop", "could not register the UI thread: ${it.message}") }
 
     // -------------------------------------------------------------- 1. storage
     // Before anything touches %LOCALAPPDATA%: probe every root directory, and if
@@ -275,11 +291,45 @@ private fun runApp() = application {
     // of after a restart (v0.8.1 hardcoded dark and ignored all three).
     val darkTheme by DesktopAppearance.darkTheme
     val fontScale by DesktopAppearance.fontScale
-    // Reading the language revision here also remounts the shell below when the
-    // language changes: every `stringResource` subscribes on its own, and this
-    // key covers the labels a screen captured in `remember { }` before the change.
-    val languageTag = Strings.activeTag
+    // Settings → Appearance → Language (audit A P2-20). This used to wrap the
+    // shell in `key(languageTag, languageRevision)`, which disposed the whole
+    // `NavHost` on every language change — and with it the `viewModel` whose
+    // `viewModelScope` was streaming the reply being written, so switching
+    // language cancelled an answer mid-sentence and dropped its partial text.
+    //
+    // Nothing needs that remount: `stringResource` (and `pluralStringResource`)
+    // read `Strings.revision` themselves, so every composable that renders a
+    // label recomposes on its own. Reading the revision here too keeps *this*
+    // level in sync (the window title, the tray menu) and gives one log line per
+    // switch — without recreating the navigation graph.
     val languageRevision = Strings.revision
+    LaunchedEffect(languageRevision) {
+        AppLogger.info(
+            "Desktop",
+            "language -> ${Strings.activeTag} (revision $languageRevision): labels re-resolve, the shell stays mounted",
+        )
+    }
+    // Window geometry (audit A P2-12): restored from
+    // `%LOCALAPPDATA%\Minis\config\desktop.json` and clamped to this screen, so a
+    // 1366×768 @150 % laptop cannot open a window taller than the desktop.
+    val geometry = remember { WindowGeometryStore.restore(DEFAULT_WINDOW_SIZE) }
+    val windowState = rememberWindowState(
+        size = geometry.size,
+        position = geometry.position ?: WindowPosition.PlatformDefault,
+        placement = WindowGeometryStore.placement(geometry.maximized),
+    )
+    // Persist size/position/maximised. `collectLatest` restarts the delay on
+    // every change, so a drag writes once when it settles instead of once per
+    // frame; nothing here runs on the UI thread (the write is a few hundred
+    // bytes into the config directory).
+    LaunchedEffect(windowState) {
+        snapshotFlow {
+            Triple(windowState.size, windowState.position, windowState.placement)
+        }.collectLatest { (size, position, placement) ->
+            kotlinx.coroutines.delay(600)
+            WindowGeometryStore.save(size, position, placement == WindowPlacement.Maximized)
+        }
+    }
     LaunchedEffect(Unit) {
         // Theme = "System": Windows can switch at sunset (or on a schedule), and
         // nothing notifies a non-Activity process. Poll while the app runs; the
@@ -296,7 +346,7 @@ private fun runApp() = application {
         onCloseRequest = { WindowController.onCloseRequested() },
         title = "Minis",
         icon = windowIcon,
-        state = rememberWindowState(size = DpSize(1180.dp, 820.dp)),
+        state = windowState,
     ) {
         // The frame exists only inside this scope: hand it to the shell once,
         // which installs the tray icon, the focus tracking decision #7 needs
@@ -365,15 +415,14 @@ private fun runApp() = application {
                 WindowController.consumeNavRequest(request.seq)
             }
 
-            // Re-keyed on the language: a change remounts the shell once, so
-            // even a label a screen captured in `remember { }` comes back in the
-            // new language. The NavHost keeps its own controller, so the visible
-            // screen stays the one the user was on.
-            key(languageTag, languageRevision) {
-                Box(Modifier.fillMaxSize()) {
-                    DesktopShell(navController)
-                    NotificationBanner(Modifier.align(Alignment.TopCenter))
-                }
+            // The shell is **not** keyed on the language any more (audit A
+            // P2-20): a remount disposed the NavHost and cancelled whatever
+            // `viewModelScope` coroutine was streaming, so a language switch
+            // truncated the reply in flight. `stringResource` subscribes to
+            // `Strings.revision` on its own, which is all a label needs.
+            Box(Modifier.fillMaxSize()) {
+                DesktopShell(navController)
+                NotificationBanner(Modifier.align(Alignment.TopCenter))
             }
         }
     }
@@ -383,11 +432,16 @@ private fun runApp() = application {
     // must be declared inside this `application` block — that is the only way
     // Compose Desktop allows a second top-level window.
     if (settingsVisible) {
+        // Clamped like the main window: on a 1366×768 @150 % screen the usable
+        // desktop is 910×512 dp, so a fixed 780 dp height put this window's
+        // bottom row (确定 / 测试通知) off-screen with no way to reach it
+        // (audit A P2-12).
+        val settingsSize = remember { WindowGeometryStore.clampSize(SETTINGS_WINDOW_SIZE) }
         Window(
             onCloseRequest = { DesktopSettingsWindow.close() },
             title = "桌面设置 · Minis",
             icon = windowIcon,
-            state = rememberWindowState(size = DpSize(580.dp, 780.dp)),
+            state = rememberWindowState(size = settingsSize),
         ) {
             MinisTheme(darkTheme = darkTheme, fontScale = fontScale) {
                 DesktopSettingsScreen()
@@ -426,3 +480,9 @@ private fun DesktopShell(navController: NavHostController) {
         }
     }
 }
+
+/** A sane start when nothing was saved yet; the screen clamp shrinks it. */
+private val DEFAULT_WINDOW_SIZE = DpSize(1180.dp, 820.dp)
+
+/** 桌面设置 opens this big, clamped to the screen (see WindowGeometryStore). */
+private val SETTINGS_WINDOW_SIZE = DpSize(580.dp, 780.dp)

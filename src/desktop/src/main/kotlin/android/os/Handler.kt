@@ -161,7 +161,33 @@ class Looper private constructor(private val executor: java.util.concurrent.Sche
         executor.queue.clear()
     }
 
-    private val threadRef: Thread = Thread.currentThread()
+    /**
+     * The thread that owns this looper **as a UI thread**, registered explicitly
+     * (audit C P2-19).
+     *
+     * It used to be `Thread.currentThread()` captured at construction, i.e.
+     * whichever thread happened to *touch* the main looper first. On the desktop
+     * that is usually a worker — the first tool call, the first notifier source —
+     * so `isCurrentThread` answered "no" for the real UI thread and "yes" for an
+     * arbitrary background one, and upstream code that guards on it (`markdown`
+     * deciding whether it may touch a View, `HangDetector` dumping the UI stack)
+     * made the wrong decision in both directions.
+     *
+     * `Main.kt` now calls [registerUiThread] on the AWT event dispatch thread
+     * before anything else can look. Until it does, the answer falls back to AWT's
+     * own question — `SwingUtilities.isEventDispatchThread()` — which is correct
+     * on this platform even unregistered.
+     */
+    @Volatile
+    private var threadRef: Thread? = null
+
+    /** Called on the UI thread at startup; also settable again after a restart. */
+    fun registerUiThread(thread: Thread = Thread.currentThread()) {
+        threadRef = thread
+        runCatching {
+            com.openminis.app.logging.AppLogger.info("android.os.Looper", "UI thread registered as '${thread.name}'")
+        }
+    }
 
     /**
      * `Looper.getThread()` / `Looper.isCurrentThread()`. Upstream reads both as
@@ -170,10 +196,12 @@ class Looper private constructor(private val executor: java.util.concurrent.Sche
      * getters carry distinct JVM names.
      */
     @get:JvmName("looperThread")
-    val thread: Thread get() = threadRef
+    val thread: Thread get() = threadRef ?: Thread.currentThread()
 
     @get:JvmName("looperIsCurrentThread")
-    val isCurrentThread: Boolean get() = Thread.currentThread() === threadRef
+    val isCurrentThread: Boolean
+        get() = threadRef?.let { Thread.currentThread() === it }
+            ?: javax.swing.SwingUtilities.isEventDispatchThread()
 
     companion object {
         private val main by lazy {
@@ -187,6 +215,17 @@ class Looper private constructor(private val executor: java.util.concurrent.Sche
         @JvmStatic fun myLooper(): Looper? = main
         @JvmStatic fun prepare() {}
         @JvmStatic fun loop() {}
+
+        /**
+         * Registers the current thread as the app's UI thread. `main()` posts this
+         * to the AWT event dispatch thread before the first frame, so every later
+         * `Looper.getMainLooper().isCurrentThread` is answered about the thread
+         * that really draws the UI.
+         */
+        @JvmStatic
+        fun registerUiThread() {
+            getMainLooper().registerUiThread(Thread.currentThread())
+        }
     }
 
     private class ThreadFactory(private val name: String) : java.util.concurrent.ThreadFactory {

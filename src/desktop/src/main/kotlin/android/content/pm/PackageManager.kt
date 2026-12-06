@@ -74,7 +74,17 @@ open class PackageManager {
         flags: Int,
     ): MutableList<ResolveInfo> = mutableListOf()
 
-    open fun hasSystemFeature(feature: String): Boolean = false
+    /**
+     * `hasSystemFeature` (audit C P2-18): `false` only where that is the truth.
+     *
+     * It used to be a flat `false`, which is the mirror image of
+     * `checkSelfPermission`'s flat `true`: the *absence* branch always won, so
+     * nothing could ever be explained. `PlatformCapabilities` now owns the table
+     * (microphone / camera / telephony / touchscreen / GPS are genuinely absent
+     * — with a reason each), and an unclassified feature is logged once.
+     */
+    open fun hasSystemFeature(feature: String): Boolean =
+        com.openminis.desktop.platform.PlatformCapabilities.hasFeature(feature)
     open fun getLaunchIntentForPackage(packageName: String): android.content.Intent? = null
     open fun getApplicationLabel(info: Any?): CharSequence = "Minis"
 

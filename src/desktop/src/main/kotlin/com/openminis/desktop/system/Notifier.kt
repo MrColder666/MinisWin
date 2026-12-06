@@ -135,7 +135,22 @@ object Notifier {
     private val deliveryScope = CoroutineScope(SupervisorJob() + deliveryExecutor.asCoroutineDispatcher())
 
     private val lock = Any()
+
+    /**
+     * True only once **every** subscription below succeeded (audit A P2-15).
+     *
+     * The old code set this before it subscribed, so a failure half-way through
+     * left a permanently half-installed notifier that could never be retried:
+     * `install()` returned early on the next call and the missing sources stayed
+     * missing for the life of the process.
+     */
     private var installed = false
+
+    /** Sources that are already subscribed — a retry must not double-subscribe. */
+    private val installedSources = HashSet<String>()
+
+    /** One automatic retry; a second failure is reported, not retried forever. */
+    private var retryScheduled = false
 
     /** `kind|session|tag` → last delivery attempt. */
     private val recent = HashMap<String, Long>()
@@ -153,85 +168,161 @@ object Notifier {
 
     // -- Installation ----------------------------------------------------------
 
-    /** Idempotent; called once from `main()` (see `SystemIntegration`). */
+    /**
+     * Idempotent; called once from `main()` (see `SystemIntegration`), and again
+     * from the automatic retry if a source failed to subscribe.
+     *
+     * [installed] flips to true only after the last `collectSource`/listener in
+     * this method has been registered, and each source is recorded in
+     * [installedSources] so a retry resumes where the previous attempt stopped
+     * instead of subscribing the working sources twice.
+     */
     fun install() {
         synchronized(lock) {
             if (installed) return
-            installed = true
         }
         AppLogger.info(TAG, "installing notification sources")
+        var failures = 0
 
-        collectSource("user-ask") {
-            UserAskCenter.asks.collect { asks ->
-                for (ask in asks.values) {
-                    if (ask.state != UserAskState.PENDING) {
-                        forgetAsk(ask.requestId)
-                        continue
+        /** Registers one source; a failure is counted and can be retried later. */
+        fun subscribe(name: String, block: () -> Unit) {
+            synchronized(lock) {
+                if (name in installedSources) return
+            }
+            runCatching(block)
+                .onSuccess {
+                    synchronized(lock) { installedSources += name }
+                    AppLogger.info(TAG, "source '$name' subscribed")
+                }
+                .onFailure {
+                    failures++
+                    AppLogger.warning(TAG, "source '$name' could not be subscribed: ${it.message}")
+                    CrashHandler.record(it, origin = "notifier[$name]", fatal = false)
+                }
+        }
+
+        subscribe("user-ask") {
+            collectSource("user-ask") {
+                UserAskCenter.asks.collect { asks ->
+                    for (ask in asks.values) {
+                        if (ask.state != UserAskState.PENDING) {
+                            forgetAsk(ask.requestId)
+                            continue
+                        }
+                        announceAsk(ask)
                     }
-                    announceAsk(ask)
                 }
             }
         }
 
-        collectSource("config-confirm") {
-            ConfigConfirmationGate.pending.collect { change ->
-                if (change != null) announceConfig(change)
-            }
-        }
-
-        collectSource("activity") {
-            SessionActivityTracker.activeSessions.collect { now ->
-                val ended = previousActive - now
-                for (sessionId in ended) {
-                    val startedAt = turnStarted.remove(sessionId)
-                    val duration = if (startedAt == null) Long.MAX_VALUE else System.currentTimeMillis() - startedAt
-                    if (duration >= MIN_TURN_MS) onTurnEnded(sessionId)
-                }
-                for (sessionId in now - previousActive) turnStarted[sessionId] = System.currentTimeMillis()
-                previousActive = now
-            }
-        }
-
-        collectSource("agent-jobs") {
-            AgentJobRegistry.completions.collect { completion ->
-                val job = runCatching { AgentJobRegistry.jobs.value[completion.jobId] }.getOrNull()
-                when (completion.state) {
-                    AgentJobState.DONE -> onJobFinished(job)
-                    AgentJobState.FAILED, AgentJobState.TIMEOUT -> onJobFailed(job, completion.state)
-                    else -> Unit
+        subscribe("config-confirm") {
+            collectSource("config-confirm") {
+                ConfigConfirmationGate.pending.collect { change ->
+                    if (change != null) announceConfig(change)
                 }
             }
         }
 
-        // Whatever still posts through android.app.NotificationManager.
-        DesktopNotificationCenter.addItemListener { item ->
-            val kind = classify(item)
-            val sessionId = item.sessionId
-            notify(
-                kind = kind,
-                title = item.title?.toString()?.takeIf { it.isNotBlank() } ?: kind.label,
-                body = item.text?.toString().orEmpty(),
-                sessionId = sessionId,
-                tag = item.tag,
-            )
-        }
-
-        // #7 in the other direction: post what arrived while the user was reading.
-        collectSource("foreground") {
-            ForegroundState.changes.collect { foreground ->
-                if (!foreground) rescan()
+        subscribe("activity") {
+            collectSource("activity") {
+                SessionActivityTracker.activeSessions.collect { now ->
+                    val ended = previousActive - now
+                    for (sessionId in ended) {
+                        val startedAt = turnStarted.remove(sessionId)
+                        val duration = if (startedAt == null) Long.MAX_VALUE else System.currentTimeMillis() - startedAt
+                        if (duration >= MIN_TURN_MS) onTurnEnded(sessionId)
+                    }
+                    for (sessionId in now - previousActive) turnStarted[sessionId] = System.currentTimeMillis()
+                    previousActive = now
+                }
             }
         }
 
-        // A run that ends through the service contract (a scheduled task does)
-        // also counts as a finished turn; the dedupe window folds it into the
-        // tracker's own 回合结束 for the same session.
-        runCatching {
+        subscribe("agent-jobs") {
+            collectSource("agent-jobs") {
+                AgentJobRegistry.completions.collect { completion ->
+                    val job = runCatching { AgentJobRegistry.jobs.value[completion.jobId] }.getOrNull()
+                    when (completion.state) {
+                        AgentJobState.DONE -> onJobFinished(job)
+                        AgentJobState.FAILED, AgentJobState.TIMEOUT -> onJobFailed(job, completion.state)
+                        else -> Unit
+                    }
+                }
+            }
+        }
+
+        subscribe("notification-center") {
+            // Whatever still posts through android.app.NotificationManager (and,
+            // since v0.8.7, through NotificationManagerCompat — see
+            // androidx/core/app/NotificationManagerCompat, which now forwards
+            // here instead of only logging).
+            DesktopNotificationCenter.addItemListener { item ->
+                val kind = classify(item)
+                val sessionId = item.sessionId
+                notify(
+                    kind = kind,
+                    title = item.title?.toString()?.takeIf { it.isNotBlank() } ?: kind.label,
+                    body = item.text?.toString().orEmpty(),
+                    sessionId = sessionId,
+                    tag = item.tag,
+                )
+            }
+        }
+
+        subscribe("foreground") {
+            // #7 in the other direction: post what arrived while the user was reading.
+            collectSource("foreground") {
+                ForegroundState.changes.collect { foreground ->
+                    if (!foreground) rescan()
+                }
+            }
+        }
+
+        subscribe("work-finished") {
+            // A run that ends through the service contract (a scheduled task does)
+            // also counts as a finished turn; the dedupe window folds it into the
+            // tracker's own 回合结束 for the same session.
             com.openminis.app.service.AgentForegroundService.onWorkFinished = {
                 val sessionId = runCatching { SessionActivityTracker.currentSessionId.value }.getOrNull()
                 if (sessionId != null) onTurnEnded(sessionId)
             }
-        }.onFailure { AppLogger.warning(TAG, "AgentForegroundService hook not installed: ${it.message}") }
+        }
+
+        // Only now is the notifier complete: every source above either subscribed
+        // or was counted as a failure.
+        val complete = synchronized(lock) {
+            if (failures == 0) installed = true
+            installed
+        }
+        if (complete) {
+            AppLogger.info(TAG, "all ${installedSources.size} notification source(s) installed")
+        } else {
+            AppLogger.warning(
+                TAG,
+                "$failures notification source(s) failed to subscribe; install() will be retried",
+            )
+            scheduleInstallRetry()
+        }
+    }
+
+    /**
+     * One retry, 3 s later — long enough for whatever was still starting (the app
+     * object, the database, the coroutine dispatcher) to be ready. A second
+     * failure is logged and left alone: retrying forever would spam the log and
+     * cannot fix a missing class.
+     */
+    private fun scheduleInstallRetry() {
+        synchronized(lock) {
+            if (retryScheduled) return
+            retryScheduled = true
+        }
+        scope.launch {
+            delay(3_000)
+            AppLogger.info(TAG, "retrying notification source installation")
+            runCatching { install() }.onFailure {
+                AppLogger.warning(TAG, "notifier retry failed: ${it.message}")
+            }
+        }
     }
 
     private fun collectSource(name: String, block: suspend () -> Unit) {

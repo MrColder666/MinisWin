@@ -55,8 +55,26 @@ object Settings {
     @JvmStatic
     fun canDrawOverlays(context: Context): Boolean = true
 
+    /**
+     * Exact alarms (audit C P2-18): **false**.
+     *
+     * The desktop's `AlarmManager` is an in-process executor: it fires on time
+     * while Minis runs and not at all once the window is closed. Claiming `true`
+     * promised upstream's callers — and through them the user — an alarm that
+     * would silently never ring. Callers now take their "no exact alarm" branch,
+     * and 桌面设置 says why.
+     */
     @JvmStatic
-    fun canScheduleExactAlarms(): Boolean = true
+    fun canScheduleExactAlarms(): Boolean {
+        runCatching {
+            com.openminis.app.logging.AppLogger.info(
+                "Settings",
+                "canScheduleExactAlarms -> false: " +
+                    com.openminis.desktop.platform.PlatformCapabilities.EXACT_ALARMS_REASON,
+            )
+        }
+        return com.openminis.desktop.platform.PlatformCapabilities.EXACT_ALARMS_AVAILABLE
+    }
 
     // ---- storage -----------------------------------------------------------
 

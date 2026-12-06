@@ -82,6 +82,8 @@ object WindowController {
             override fun windowOpened(event: WindowEvent?) = ForegroundState.refresh()
         })
 
+        installRepaintGuards(frame)
+
         ForegroundState.refresh()
         TrayIcon.ensureInstalled { exit() }
         AppLogger.info(TAG, "window attached; tray=${TrayIcon.statusText()}")
@@ -186,6 +188,12 @@ object WindowController {
                 frame.isAlwaysOnTop = true
                 frame.isAlwaysOnTop = false
             }.onFailure { AppLogger.warning(TAG, "show failed: ${it.message}") }
+            // Audit A P2-13: `isVisible = true` on a frame that was hidden to the
+            // tray can leave the client area grey/white until the user resizes
+            // it — Windows' DWM is asked to show a surface whose Compose scene
+            // was never re-rasterised. Force the repaint *after* the frame is on
+            // screen (see forceRepaint).
+            forceRepaint(frame)
         }
         ForegroundState.refresh()
     }
@@ -194,6 +202,111 @@ object WindowController {
         val frame = window ?: return
         val visibleAndActive = frame.isVisible && frame.isActive
         if (visibleAndActive) hideToTray() else show()
+    }
+
+    /**
+     * Forces a real repaint of the client area (audit A P2-13).
+     *
+     * Two situations produce the same symptom — a grey/white window that only
+     * comes back after the user resizes it:
+     *
+     *  - **re-show from the tray.** `isVisible = true` makes the window manager
+     *    show the last surface it has; the Compose scene underneath is not
+     *    re-rasterised because nothing in the AWT hierarchy was invalidated.
+     *  - **a DPI change.** Windows resizes the frame when it crosses a monitor
+     *    with a different scale factor; Compose re-lays out from the new density
+     *    but the old pixels can survive until the next resize.
+     *
+     * A 1 px size jiggle is the documented way to make the platform re-create the
+     * buffer; `invalidate()/validate()/repaint()` cover the rest. A maximised
+     * window is only invalidated — resizing it would restore it down.
+     */
+    internal fun forceRepaint(frame: ComposeWindow? = window) {
+        val target = frame ?: return
+        onEdt {
+            if (!target.isDisplayable) return@onEdt
+            val maximised = (target.extendedState and Frame.MAXIMIZED_BOTH) != 0
+            if (!maximised) {
+                val size = target.size
+                runCatching {
+                    repainting.set(true)
+                    target.setSize(size.width + 1, size.height)
+                    javax.swing.SwingUtilities.invokeLater {
+                        runCatching { if (target.isDisplayable) target.setSize(size) }
+                        repainting.set(false)
+                    }
+                }.onFailure {
+                    repainting.set(false)
+                    AppLogger.warning(TAG, "repaint jiggle failed: ${it.message}")
+                }
+            }
+            runCatching {
+                target.invalidate()
+                target.validate()
+                target.repaint()
+                (target.contentPane as? java.awt.Container)?.let { pane ->
+                    pane.invalidate()
+                    pane.validate()
+                    pane.repaint()
+                }
+                // A child AWT component (the embedded Chromium) paints itself;
+                // repaint it too so it does not stay at the old scale.
+                repaintTree(target)
+            }.onFailure { AppLogger.warning(TAG, "repaint failed: ${it.message}") }
+        }
+    }
+
+    private fun repaintTree(component: java.awt.Component) {
+        component.repaint()
+        (component as? java.awt.Container)?.components?.forEach { repaintTree(it) }
+    }
+
+    /** Guards against the jiggle re-entering through the resize listener below. */
+    private val repainting = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /**
+     * Repaints once a resize has settled — a DPI change arrives as one, and the
+     * user's own resize can also leave stale pixels. Debounced by 250 ms so a
+     * drag does not schedule a repaint per frame.
+     */
+    private fun installRepaintGuards(frame: ComposeWindow) {
+        runCatching {
+            frame.addComponentListener(object : java.awt.event.ComponentAdapter() {
+                private var timer: javax.swing.Timer? = null
+                override fun componentResized(event: java.awt.event.ComponentEvent?) {
+                    if (repainting.get()) return
+                    timer?.stop()
+                    val pending = javax.swing.Timer(250) {
+                        if (!repainting.get()) forceRepaint(frame)
+                    }
+                    pending.isRepeats = false
+                    timer = pending
+                    pending.start()
+                }
+            })
+        }.onFailure { AppLogger.warning(TAG, "repaint guard not installed: ${it.message}") }
+    }
+
+    /**
+     * Hands keyboard focus back to the Compose tree (audit B, JCEF focus).
+     *
+     * The embedded Chromium is a real AWT component: once the user clicks inside
+     * it, the AWT focus owner is the JCEF canvas. Closing the dock (or switching
+     * away from 浏览器) removes that component, but the *focus* stays registered
+     * on the now-empty container, so the chat composer needs a second click
+     * before it accepts a keystroke. Requesting focus on the window's content
+     * pane — the Compose panel itself — puts the keyboard back where the user is
+     * looking.
+     */
+    fun returnFocusToCompose(reason: String) {
+        val frame = window ?: return
+        onEdt {
+            runCatching {
+                if (!frame.isDisplayable) return@runCatching
+                frame.contentPane?.requestFocusInWindow()
+                AppLogger.info(TAG, "focus returned to the shell ($reason)")
+            }.onFailure { AppLogger.warning(TAG, "focus return failed: ${it.message}") }
+        }
     }
 
     /** Open an existing conversation (toast click, tray activation). */

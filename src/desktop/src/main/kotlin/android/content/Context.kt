@@ -80,7 +80,28 @@ open class Context {
 
     open fun startActivities(intents: Array<Intent>) = intents.forEach { startActivity(it) }
 
-    open fun checkSelfPermission(permission: String): Int = PERMISSION_GRANTED
+    /**
+     * `Context.checkSelfPermission` (audit C P2-18).
+     *
+     * It used to answer GRANTED for everything, which made every "may I use the
+     * mic / camera / location?" question a fake success. The answer now comes
+     * from `PlatformCapabilities`: GRANTED for the capabilities the desktop
+     * really implements (notifications, filesystem), DENIED for the ones it does
+     * not (microphone, camera, contacts, calendar, location, media libraries), so
+     * a caller takes its own "not granted / unsupported here" branch. The reason
+     * is logged the first time a permission is refused.
+     */
+    open fun checkSelfPermission(permission: String): Int {
+        val state = com.openminis.desktop.platform.PlatformCapabilities.permissionState(permission)
+        if (state != PERMISSION_GRANTED) {
+            com.openminis.app.logging.AppLogger.info(
+                "Context",
+                "checkSelfPermission($permission) -> DENIED: " +
+                    (com.openminis.desktop.platform.PlatformCapabilities.permissionReason(permission) ?: ""),
+            )
+        }
+        return state
+    }
 
     open fun checkCallingOrSelfPermission(permission: String): Int = PERMISSION_GRANTED
 

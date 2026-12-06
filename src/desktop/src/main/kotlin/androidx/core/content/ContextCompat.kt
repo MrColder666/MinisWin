@@ -25,9 +25,15 @@ object ContextCompat {
     /** `android.content.pm.PackageManager.PERMISSION_GRANTED`. */
     private const val PERMISSION_GRANTED = 0
 
+    /**
+     * Same answer as `Context.checkSelfPermission` — including when there is no
+     * Context to ask, which is why the fallback consults the platform policy
+     * instead of returning GRANTED (audit C P2-18).
+     */
     @JvmStatic
     fun checkSelfPermission(context: Context?, permission: String): Int =
-        context?.checkSelfPermission(permission) ?: PERMISSION_GRANTED
+        context?.checkSelfPermission(permission)
+            ?: com.openminis.desktop.platform.PlatformCapabilities.permissionState(permission)
 
     @JvmStatic
     fun getColor(context: Context, id: Int): Int =

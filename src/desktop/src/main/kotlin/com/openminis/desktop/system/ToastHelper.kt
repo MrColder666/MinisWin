@@ -124,7 +124,22 @@ object ToastHelper {
 
     // -- Files -----------------------------------------------------------------
 
+    /**
+     * Helper scripts already extracted in **this** process (audit A P2-17).
+     *
+     * [script] used to re-read the resource, re-read the file on disk and compare
+     * the two byte arrays on every single call — and it is called by
+     * [isAvailable] for every delivery, plus twice more per post. Two small files
+     * do not sound expensive, but on a machine with an on-access antivirus each
+     * `readBytes()` of a `.ps1` is a scan, on the delivery thread, per toast.
+     * The result is cached here; the file is still stat-ed, so a helper deleted
+     * out from under us (cleanup tool, uninstaller) is re-extracted instead of
+     * silently reported as missing.
+     */
+    private val extractedScripts = java.util.concurrent.ConcurrentHashMap<String, File>()
+
     private fun script(name: String): File? {
+        extractedScripts[name]?.let { cached -> if (cached.isFile) return cached }
         val dir = AppIdentity.supportDir()
         val target = File(dir, name)
         val resource = javaClass.getResourceAsStream("/system/$name")
@@ -148,6 +163,7 @@ object ToastHelper {
                     }
                 }
             }
+            if (target.isFile) extractedScripts[name] = target else extractedScripts.remove(name)
             target
         }.onFailure {
             AppLogger.warning(TAG, "cannot extract $name: ${it.message}")
@@ -209,6 +225,75 @@ object ToastHelper {
         }
     }
 
+    /**
+     * Registration state, for [postNow]: `null` until the first attempt settles.
+     * [registeredInProcess] is only ever written by [ensureRegistered].
+     */
+    private val registering = java.util.concurrent.atomic.AtomicBoolean(false)
+
+    /** Set while a background registration is in flight, so callers can wait briefly. */
+    @Volatile
+    private var registrationFuture: java.util.concurrent.Future<*>? = null
+
+    /**
+     * Starts the AUMID registration on its own thread (audit A P2-16).
+     *
+     * Called once from `SystemIntegration.install()`, i.e. before the first
+     * frame. Deliberately *not* the delivery executor: that one must stay free to
+     * post toasts, and this run can take 25 s on a cold PowerShell.
+     */
+    fun preRegisterAsync() {
+        if (registering.getAndSet(true)) return
+        registrationFuture = runCatching {
+            registrationExecutor.submit {
+                try {
+                    // Two extra attempts for the transient outcomes only: a dev
+                    // run has no .exe to register and a disabled-notification
+                    // machine will not change its mind in 20 s, but a PowerShell
+                    // that was still starting is worth one more try. Without this
+                    // a single failed background attempt would leave toasts dead
+                    // for the whole session (delivery itself no longer registers).
+                    var result = ensureRegistered()
+                    var attempt = 0
+                    while (!result.posted &&
+                        result.outcome != Outcome.NOT_AVAILABLE &&
+                        result.outcome != Outcome.DISABLED &&
+                        attempt < 2
+                    ) {
+                        attempt++
+                        Thread.sleep(20_000L * attempt)
+                        result = ensureRegistered()
+                    }
+                    AppLogger.info(TAG, "background AUMID registration: ${result.outcome} ${result.detail}")
+                } catch (t: Throwable) {
+                    AppLogger.warning(TAG, "background AUMID registration failed: ${t.message}")
+                    CrashHandler.record(t, origin = "toast[AUMID]", fatal = false)
+                } finally {
+                    registering.set(false)
+                }
+            }
+        }.onFailure {
+            registering.set(false)
+            AppLogger.warning(TAG, "could not start AUMID registration: ${it.message}")
+        }.getOrNull()
+    }
+
+    /** One thread, daemon: registration must never keep the process alive. */
+    private val registrationExecutor = java.util.concurrent.Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "minis-toast-register").apply { isDaemon = true }
+    }
+
+    /**
+     * Waits up to [timeoutMs] for a registration that is already running — used
+     * by the settings screen's "测试通知", where the user has just asked for a
+     * toast and a balloon would be a confusing answer while the shortcut is
+     * literally being created.
+     */
+    private fun awaitRegistration(timeoutMs: Long) {
+        val future = registrationFuture ?: return
+        runCatching { future.get(timeoutMs, TimeUnit.MILLISECONDS) }
+    }
+
     private fun runRegister(exe: File, aumid: String): Result {
         val parameters = buildList {
             add("Mode" to "register")
@@ -239,16 +324,32 @@ object ToastHelper {
         }
     }
 
-    /** Blocking variant, for the settings screen's "测试通知" and for diagnostics. */
-    fun postBlocking(toast: Toast): Result = postNow(toast)
+    /**
+     * Blocking variant, for the settings screen's "测试通知" and for diagnostics.
+     *
+     * Waits at most 3 s for an in-flight background registration (see
+     * [preRegisterAsync]) so the first test notification of a session is a toast
+     * rather than a balloon — three seconds is short enough that the delivery
+     * thread is never held for the 25 s a cold registration can take.
+     */
+    fun postBlocking(toast: Toast): Result {
+        if (registeredInProcess?.posted != true && registering.get()) awaitRegistration(3_000)
+        return postNow(toast)
+    }
 
     private fun postNow(toast: Toast): Result {
-        val registration = ensureRegistered()
-        if (registration.outcome == Outcome.REGISTRATION_FAILED || registration.outcome == Outcome.NOT_AVAILABLE) {
-            // A toast without a registered AUMID is dropped by Windows with no
-            // error at all, so report the registration failure instead of
-            // pretending something was shown.
-            val result = Result(registration.outcome, registration.detail)
+        // Delivery only posts (audit A P2-16). Registration is an up-to-25 s
+        // PowerShell run; doing it here, on the single delivery thread, made the
+        // first toast of a session block that thread for half a minute while the
+        // bounded queue (8) dropped everything behind it. It is started in the
+        // background at startup ([preRegisterAsync]) and retried by its own
+        // executor, so this method only reports the state it finds — the caller
+        // ([Notifier.deliver]) then falls through to the tray balloon.
+        val registration = registeredInProcess
+        if (registration?.posted != true) {
+            val why = registration?.detail
+                ?: if (registering.get()) "AUMID 快捷方式正在后台注册" else "AUMID 快捷方式尚未注册"
+            val result = Result(Outcome.REGISTRATION_FAILED, why)
             _lastResult.value = result
             return result
         }
