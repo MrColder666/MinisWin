@@ -100,18 +100,55 @@ class TerminalSession(private val context: Context) {
          * `Invoke-Expression` runs in the caller's scope, which is what keeps
          * `$x = 1` visible to the next line. Ctrl+C is unchanged: a pipe has no
          * SIGINT, [interrupt] restarts the shell.
+         *
+         * ### v0.9.2: why the previous bootstrap produced no output
+         *
+         * Observed on a real machine: the dock's 终端 echoed `PS> echo hi` and
+         * then printed nothing, plus a stray `#< CLIXML` line. Two independent
+         * causes, both inside the old three lines:
+         *
+         *  1. `[Console]::InputEncoding = …` **throws** in .NET Framework once
+         *     `Console.In` has been touched, and with a redirected pipe it has.
+         *     The `catch { }` swallowed it — and PowerShell's own error record
+         *     still reached stderr, serialised as the `#< CLIXML` blob the user
+         *     saw at the top of the terminal.
+         *  2. `Invoke-Expression $line` writes to the *pipeline*, and inside an
+         *     endless `while` loop that output is buffered until the loop ends —
+         *     which it never does. So no command ever showed a result.
+         *
+         * The bootstrap therefore never touches `[Console]`'s encodings. It opens
+         * the standard streams itself with an explicit UTF-8 (no BOM) encoder —
+         * a `StreamReader` over `OpenStandardInput()` for the commands, a
+         * `StreamWriter` over `OpenStandardOutput()` with `AutoFlush` for the
+         * results — and formats each command's output explicitly, so a line is
+         * flushed the moment it is produced:
+         *
+         *     Invoke-Expression $line 2>&1 | Out-String
+         *
+         * kept in the caller's scope (so `cd`/variables/functions survive), with
+         * `2>&1` folding errors into the same text instead of a CLIXML blob.
          */
         private fun terminalBootstrap(): String = buildString {
             appendLine("\$ErrorActionPreference = 'Continue'")
-            appendLine("try { [Console]::InputEncoding  = New-Object System.Text.UTF8Encoding \$false } catch { }")
-            appendLine("try { [Console]::OutputEncoding = New-Object System.Text.UTF8Encoding \$false } catch { }")
+            appendLine("\$__utf8 = New-Object System.Text.UTF8Encoding \$false")
+            appendLine("\$__in  = New-Object System.IO.StreamReader([Console]::OpenStandardInput(), \$__utf8)")
+            appendLine("\$__out = New-Object System.IO.StreamWriter([Console]::OpenStandardOutput(), \$__utf8)")
+            appendLine("\$__out.AutoFlush = \$true")
             appendLine("while (\$true) {")
-            appendLine("  \$line = [Console]::In.ReadLine()")
+            appendLine("  \$line = \$__in.ReadLine()")
             appendLine("  if (\$null -eq \$line) { break }")
             appendLine("  if (\$line.Trim().Length -eq 0) { continue }")
-            appendLine("  try { Invoke-Expression \$line } catch { [Console]::Out.WriteLine(\$_.Exception.Message) }")
+            appendLine("  if (\$line.Trim() -eq 'exit') { break }")
+            appendLine("  \$text = ''")
+            appendLine("  try { \$text = (Invoke-Expression \$line 2>&1 | Out-String) }")
+            appendLine("  catch { \$text = \$_.Exception.Message }")
+            appendLine("  if (\$text.Length -gt 0) {")
+            appendLine("    if (-not \$text.EndsWith([Environment]::NewLine)) { \$text = \$text + [Environment]::NewLine }")
+            appendLine("    \$__out.Write(\$text)")
+            appendLine("    \$__out.Flush()")
+            appendLine("  }")
             appendLine("}")
-        }
+            appendLine("\$__out.Flush()")
 
         /**
          * `powershell.exe -EncodedCommand <bootstrap>`.
